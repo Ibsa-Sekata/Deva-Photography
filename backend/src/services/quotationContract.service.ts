@@ -1,0 +1,569 @@
+import {
+  BookingStatus,
+  ContractStatus,
+  Prisma,
+  QuotationStatus,
+  UserRole,
+} from '@prisma/client';
+import { prisma } from '../config/prisma';
+import { AppError } from '../utils/AppError';
+import { generateReferenceCode } from '../utils/refCode';
+import { serializeData } from '../utils/serializer';
+import {
+  CreateQuotationInput,
+  RespondContractInput,
+  RespondQuotationInput,
+  UpsertContractInput,
+} from '../validators/quotationContract.validator';
+import { recordAuditLog } from './audit.service';
+import { createNotification, requireCustomerProfileId } from './domainHelpers';
+
+export async function createQuotation(input: {
+  adminUserId: bigint;
+  bookingId: bigint;
+  data: CreateQuotationInput;
+  ipAddress?: string;
+}) {
+  const created = await prisma.$transaction(async (tx) => {
+    const booking = await tx.booking.findUnique({
+      where: { id: input.bookingId },
+      include: { customer: true },
+    });
+    if (!booking) {
+      throw AppError.notFound('Booking not found.', 'BOOKING_NOT_FOUND');
+    }
+
+    const settings = await tx.studioSetting.findFirst({ orderBy: { id: 'asc' } });
+    const currencyCode = settings?.currencyCode ?? 'ETB';
+
+    const computedItems = input.data.items.map((item) => {
+      const qty = new Prisma.Decimal(item.quantity.toFixed(2));
+      const unit = new Prisma.Decimal(item.unitPrice.toFixed(2));
+      const lineTotal = qty.mul(unit).toDecimalPlaces(2);
+      return {
+        description: item.description,
+        quantity: qty,
+        unitPrice: unit,
+        lineTotal,
+      };
+    });
+
+    const subtotal = computedItems
+      .reduce((acc, it) => acc.plus(it.lineTotal), new Prisma.Decimal(0))
+      .toDecimalPlaces(2);
+    const discountAmount = new Prisma.Decimal(input.data.discountAmount.toFixed(2));
+    const taxAmount = new Prisma.Decimal(input.data.taxAmount.toFixed(2));
+    const totalAmount = subtotal.minus(discountAmount).plus(taxAmount).toDecimalPlaces(2);
+
+    if (totalAmount.lt(0)) {
+      throw AppError.badRequest(
+        'Discount cannot exceed quotation subtotal plus tax.',
+        'INVALID_QUOTATION_TOTAL'
+      );
+    }
+
+    const latest = await tx.quotation.findFirst({
+      where: { bookingId: booking.id },
+      orderBy: { versionNumber: 'desc' },
+      select: { versionNumber: true },
+    });
+    const nextVersion = (latest?.versionNumber ?? 0) + 1;
+
+    if (input.data.sendImmediately) {
+      await tx.quotation.updateMany({
+        where: { bookingId: booking.id, status: QuotationStatus.SENT },
+        data: { status: QuotationStatus.SUPERSEDED },
+      });
+    }
+
+    const status = input.data.sendImmediately
+      ? QuotationStatus.SENT
+      : QuotationStatus.DRAFT;
+
+    const quotation = await tx.quotation.create({
+      data: {
+        bookingId: booking.id,
+        quotationNumber: generateReferenceCode('QT'),
+        versionNumber: nextVersion,
+        subtotal,
+        discountAmount,
+        taxAmount,
+        totalAmount,
+        currencyCode,
+        terms: input.data.terms ?? null,
+        status,
+        validUntil: input.data.validUntil
+          ? new Date(`${input.data.validUntil}T00:00:00.000Z`)
+          : null,
+        preparedBy: input.adminUserId,
+        items: {
+          create: computedItems,
+        },
+      },
+      include: { items: true },
+    });
+
+    const nextBookingStatus = input.data.sendImmediately
+      ? BookingStatus.QUOTATION_SENT
+      : BookingStatus.AWAITING_QUOTATION;
+
+    if (
+      booking.status !== BookingStatus.COMPLETED &&
+      booking.status !== BookingStatus.CANCELLED &&
+      booking.status !== BookingStatus.REJECTED
+    ) {
+      await tx.booking.update({
+        where: { id: booking.id },
+        data: { status: nextBookingStatus },
+      });
+    }
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: input.data.sendImmediately ? 'QUOTATION_CREATED_AND_SENT' : 'QUOTATION_DRAFT_CREATED',
+      entityType: 'quotations',
+      entityId: quotation.id,
+      newValues: {
+        bookingId: booking.id,
+        quotationNumber: quotation.quotationNumber,
+        versionNumber: quotation.versionNumber,
+        totalAmount: quotation.totalAmount,
+        status: quotation.status,
+      },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    if (input.data.sendImmediately) {
+      await createNotification({
+        userId: booking.customer.userId,
+        title: `Quotation ${quotation.quotationNumber} Ready`,
+        message: `A custom quotation for booking ${booking.bookingNumber} is ready for your review.`,
+        type: 'QUOTATION',
+        relatedEntityType: 'quotations',
+        relatedEntityId: quotation.id,
+        tx,
+      });
+    }
+
+    return quotation;
+  });
+
+  return serializeData(created);
+}
+
+export async function sendQuotation(input: {
+  adminUserId: bigint;
+  quotationId: bigint;
+  ipAddress?: string;
+}) {
+  const updated = await prisma.$transaction(async (tx) => {
+    const quotation = await tx.quotation.findUnique({
+      where: { id: input.quotationId },
+      include: { booking: { include: { customer: true } } },
+    });
+    if (!quotation) {
+      throw AppError.notFound('Quotation not found.', 'QUOTATION_NOT_FOUND');
+    }
+    if (quotation.status !== QuotationStatus.DRAFT) {
+      throw AppError.badRequest('Only DRAFT quotations can be sent.', 'INVALID_QUOTATION_STATUS');
+    }
+
+    await tx.quotation.updateMany({
+      where: { bookingId: quotation.bookingId, status: QuotationStatus.SENT },
+      data: { status: QuotationStatus.SUPERSEDED },
+    });
+
+    const saved = await tx.quotation.update({
+      where: { id: quotation.id },
+      data: { status: QuotationStatus.SENT },
+      include: { items: true },
+    });
+
+    await tx.booking.update({
+      where: { id: quotation.bookingId },
+      data: { status: BookingStatus.QUOTATION_SENT },
+    });
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: 'QUOTATION_SENT',
+      entityType: 'quotations',
+      entityId: quotation.id,
+      oldValues: { status: quotation.status },
+      newValues: { status: QuotationStatus.SENT },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    await createNotification({
+      userId: quotation.booking.customer.userId,
+      title: `Quotation ${quotation.quotationNumber} Sent`,
+      message: `Please review quotation ${quotation.quotationNumber}.`,
+      type: 'QUOTATION',
+      relatedEntityType: 'quotations',
+      relatedEntityId: quotation.id,
+      tx,
+    });
+
+    return saved;
+  });
+
+  return serializeData(updated);
+}
+
+export async function listBookingQuotations(input: {
+  userId: bigint;
+  role: UserRole;
+  bookingId: bigint;
+}) {
+  const booking = await prisma.booking.findUnique({
+    where: { id: input.bookingId },
+    select: { id: true, customerId: true },
+  });
+  if (!booking) {
+    throw AppError.notFound('Booking not found.', 'BOOKING_NOT_FOUND');
+  }
+
+  if (input.role === UserRole.CUSTOMER) {
+    const customerId = await requireCustomerProfileId(input.userId);
+    if (booking.customerId !== customerId) {
+      throw AppError.forbidden('You do not have access to this booking.', 'FORBIDDEN');
+    }
+  } else if (input.role !== UserRole.ADMIN) {
+    throw AppError.forbidden('You do not have permission to view quotations.', 'FORBIDDEN');
+  }
+
+  const quotations = await prisma.quotation.findMany({
+    where: {
+      bookingId: booking.id,
+      ...(input.role === UserRole.CUSTOMER && { status: { not: QuotationStatus.DRAFT } }),
+    },
+    include: { items: true },
+    orderBy: { versionNumber: 'desc' },
+  });
+
+  return serializeData(quotations);
+}
+
+export async function respondToQuotation(input: {
+  userId: bigint;
+  quotationId: bigint;
+  data: RespondQuotationInput;
+  ipAddress?: string;
+}) {
+  const customerId = await requireCustomerProfileId(input.userId);
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const quotation = await tx.quotation.findUnique({
+      where: { id: input.quotationId },
+      include: { booking: true, items: true },
+    });
+    if (!quotation) {
+      throw AppError.notFound('Quotation not found.', 'QUOTATION_NOT_FOUND');
+    }
+    if (quotation.booking.customerId !== customerId) {
+      throw AppError.forbidden('You do not have access to this quotation.', 'FORBIDDEN');
+    }
+    if (quotation.status !== QuotationStatus.SENT) {
+      throw AppError.badRequest(
+        'Only SENT quotations can be accepted or rejected.',
+        'INVALID_QUOTATION_STATUS'
+      );
+    }
+
+    if (quotation.validUntil) {
+      const todayUtc = new Date();
+      todayUtc.setUTCHours(0, 0, 0, 0);
+      if (quotation.validUntil < todayUtc) {
+        await tx.quotation.update({
+          where: { id: quotation.id },
+          data: { status: QuotationStatus.EXPIRED },
+        });
+        throw AppError.badRequest('This quotation has expired.', 'QUOTATION_EXPIRED');
+      }
+    }
+
+    const nextQuoteStatus =
+      input.data.decision === 'ACCEPT'
+        ? QuotationStatus.ACCEPTED
+        : QuotationStatus.REJECTED;
+    const nextBookingStatus =
+      input.data.decision === 'ACCEPT'
+        ? BookingStatus.QUOTATION_ACCEPTED
+        : BookingStatus.QUOTATION_REJECTED;
+
+    const saved = await tx.quotation.update({
+      where: { id: quotation.id },
+      data: {
+        status: nextQuoteStatus,
+        respondedAt: new Date(),
+      },
+      include: { items: true },
+    });
+
+    await tx.booking.update({
+      where: { id: quotation.bookingId },
+      data: { status: nextBookingStatus },
+    });
+
+    await recordAuditLog({
+      userId: input.userId,
+      action:
+        input.data.decision === 'ACCEPT' ? 'QUOTATION_ACCEPTED' : 'QUOTATION_REJECTED',
+      entityType: 'quotations',
+      entityId: quotation.id,
+      oldValues: { status: quotation.status },
+      newValues: { status: nextQuoteStatus },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    return saved;
+  });
+
+  return serializeData(updated);
+}
+
+export async function upsertContract(input: {
+  adminUserId: bigint;
+  bookingId: bigint;
+  data: UpsertContractInput;
+  ipAddress?: string;
+}) {
+  const saved = await prisma.$transaction(async (tx) => {
+    const booking = await tx.booking.findUnique({
+      where: { id: input.bookingId },
+      include: { customer: true, contract: true },
+    });
+    if (!booking) {
+      throw AppError.notFound('Booking not found.', 'BOOKING_NOT_FOUND');
+    }
+
+    if (booking.contract && booking.contract.status === ContractStatus.ACCEPTED) {
+      throw AppError.badRequest(
+        'An accepted contract cannot be overwritten.',
+        'CONTRACT_ALREADY_ACCEPTED'
+      );
+    }
+
+    const nextStatus = input.data.sendImmediately
+      ? ContractStatus.SENT
+      : ContractStatus.DRAFT;
+
+    const contract = booking.contract
+      ? await tx.contract.update({
+          where: { id: booking.contract.id },
+          data: {
+            contractText: input.data.contractText,
+            status: nextStatus,
+          },
+        })
+      : await tx.contract.create({
+          data: {
+            bookingId: booking.id,
+            contractNumber: generateReferenceCode('CT'),
+            contractText: input.data.contractText,
+            status: nextStatus,
+            createdBy: input.adminUserId,
+          },
+        });
+
+    if (
+      input.data.sendImmediately &&
+      (booking.status === BookingStatus.APPROVED ||
+        booking.status === BookingStatus.QUOTATION_ACCEPTED)
+    ) {
+      await tx.booking.update({
+        where: { id: booking.id },
+        data: { status: BookingStatus.AWAITING_CONTRACT },
+      });
+    }
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: booking.contract ? 'CONTRACT_UPDATED' : 'CONTRACT_CREATED',
+      entityType: 'contracts',
+      entityId: contract.id,
+      newValues: {
+        bookingId: booking.id,
+        contractNumber: contract.contractNumber,
+        status: contract.status,
+      },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    if (input.data.sendImmediately) {
+      await createNotification({
+        userId: booking.customer.userId,
+        title: `Contract ${contract.contractNumber} Ready`,
+        message: `Please review and accept the service contract for booking ${booking.bookingNumber}.`,
+        type: 'CONTRACT',
+        relatedEntityType: 'contracts',
+        relatedEntityId: contract.id,
+        tx,
+      });
+    }
+
+    return contract;
+  });
+
+  return serializeData(saved);
+}
+
+export async function sendContract(input: {
+  adminUserId: bigint;
+  contractId: bigint;
+  ipAddress?: string;
+}) {
+  const updated = await prisma.$transaction(async (tx) => {
+    const contract = await tx.contract.findUnique({
+      where: { id: input.contractId },
+      include: { booking: { include: { customer: true } } },
+    });
+    if (!contract) {
+      throw AppError.notFound('Contract not found.', 'CONTRACT_NOT_FOUND');
+    }
+    if (contract.status !== ContractStatus.DRAFT) {
+      throw AppError.badRequest('Only DRAFT contracts can be sent.', 'INVALID_CONTRACT_STATUS');
+    }
+
+    const saved = await tx.contract.update({
+      where: { id: contract.id },
+      data: { status: ContractStatus.SENT },
+    });
+
+    if (
+      contract.booking.status === BookingStatus.APPROVED ||
+      contract.booking.status === BookingStatus.QUOTATION_ACCEPTED
+    ) {
+      await tx.booking.update({
+        where: { id: contract.bookingId },
+        data: { status: BookingStatus.AWAITING_CONTRACT },
+      });
+    }
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: 'CONTRACT_SENT',
+      entityType: 'contracts',
+      entityId: contract.id,
+      oldValues: { status: contract.status },
+      newValues: { status: ContractStatus.SENT },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    await createNotification({
+      userId: contract.booking.customer.userId,
+      title: `Contract ${contract.contractNumber} Sent`,
+      message: `Your service contract is ready for acceptance.`,
+      type: 'CONTRACT',
+      relatedEntityType: 'contracts',
+      relatedEntityId: contract.id,
+      tx,
+    });
+
+    return saved;
+  });
+
+  return serializeData(updated);
+}
+
+export async function getBookingContract(input: {
+  userId: bigint;
+  role: UserRole;
+  bookingId: bigint;
+}) {
+  const booking = await prisma.booking.findUnique({
+    where: { id: input.bookingId },
+    include: { contract: true },
+  });
+  if (!booking) {
+    throw AppError.notFound('Booking not found.', 'BOOKING_NOT_FOUND');
+  }
+
+  if (input.role === UserRole.CUSTOMER) {
+    const customerId = await requireCustomerProfileId(input.userId);
+    if (booking.customerId !== customerId) {
+      throw AppError.forbidden('You do not have access to this contract.', 'FORBIDDEN');
+    }
+    if (!booking.contract || booking.contract.status === ContractStatus.DRAFT) {
+      throw AppError.notFound('Contract not found.', 'CONTRACT_NOT_FOUND');
+    }
+  } else if (input.role !== UserRole.ADMIN) {
+    throw AppError.forbidden('You do not have permission to view contracts.', 'FORBIDDEN');
+  } else if (!booking.contract) {
+    throw AppError.notFound('Contract not found.', 'CONTRACT_NOT_FOUND');
+  }
+
+  return serializeData(booking.contract);
+}
+
+export async function respondToContract(input: {
+  userId: bigint;
+  contractId: bigint;
+  data: RespondContractInput;
+  ipAddress?: string;
+}) {
+  const customerId = await requireCustomerProfileId(input.userId);
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const contract = await tx.contract.findUnique({
+      where: { id: input.contractId },
+      include: { booking: true },
+    });
+    if (!contract) {
+      throw AppError.notFound('Contract not found.', 'CONTRACT_NOT_FOUND');
+    }
+    if (contract.booking.customerId !== customerId) {
+      throw AppError.forbidden('You do not have access to this contract.', 'FORBIDDEN');
+    }
+    if (contract.status !== ContractStatus.SENT) {
+      throw AppError.badRequest(
+        'Only SENT contracts can be accepted or declined.',
+        'INVALID_CONTRACT_STATUS'
+      );
+    }
+
+    const nextStatus =
+      input.data.decision === 'ACCEPT'
+        ? ContractStatus.ACCEPTED
+        : ContractStatus.DECLINED;
+
+    const saved = await tx.contract.update({
+      where: { id: contract.id },
+      data: {
+        status: nextStatus,
+        ...(input.data.decision === 'ACCEPT' && { acceptedByCustomerAt: new Date() }),
+      },
+    });
+
+    if (
+      input.data.decision === 'ACCEPT' &&
+      contract.booking.status === BookingStatus.AWAITING_CONTRACT
+    ) {
+      await tx.booking.update({
+        where: { id: contract.bookingId },
+        data: { status: BookingStatus.AWAITING_PAYMENT },
+      });
+    }
+
+    await recordAuditLog({
+      userId: input.userId,
+      action:
+        input.data.decision === 'ACCEPT' ? 'CONTRACT_ACCEPTED' : 'CONTRACT_DECLINED',
+      entityType: 'contracts',
+      entityId: contract.id,
+      oldValues: { status: contract.status },
+      newValues: { status: nextStatus },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    return saved;
+  });
+
+  return serializeData(updated);
+}

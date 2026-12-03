@@ -6,13 +6,27 @@ import morgan from 'morgan';
 import { env } from './config/env';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { apiRateLimiter } from './middleware/rateLimiter';
+import adminBookingRouter from './routes/adminBooking.routes';
 import adminServiceRouter from './routes/adminService.routes';
 import adminStudioRouter from './routes/adminStudio.routes';
 import adminUserRouter from './routes/adminUser.routes';
 import authRouter from './routes/auth.routes';
 import bankAccountRouter from './routes/bankAccount.routes';
+import {
+  adminBillingPaymentRouter,
+  billingPaymentRouter,
+} from './routes/billingPayment.routes';
+import bookingRouter from './routes/booking.routes';
 import healthRouter from './routes/health';
+import {
+  adminJobGalleryRouter,
+  jobGalleryRouter,
+} from './routes/jobGallery.routes';
 import profileRouter from './routes/profile.routes';
+import {
+  adminQuotationContractRouter,
+  quotationContractRouter,
+} from './routes/quotationContract.routes';
 import serviceRouter from './routes/service.routes';
 import { jsonReplacer } from './utils/serializer';
 
@@ -51,9 +65,19 @@ app.use('/api/auth', authRouter);
 app.use('/api/users', profileRouter);
 app.use('/api/services', serviceRouter);
 app.use('/api/bank-accounts', bankAccountRouter);
+app.use('/api/bookings', bookingRouter);
+app.use('/api', quotationContractRouter);
+app.use('/api', billingPaymentRouter);
+app.use('/api', jobGalleryRouter);
+
+// Admin routes
 app.use('/api/admin/users', adminUserRouter);
+app.use('/api/admin/bookings', adminBookingRouter);
 app.use('/api/admin', adminServiceRouter);
 app.use('/api/admin', adminStudioRouter);
+app.use('/api/admin', adminQuotationContractRouter);
+app.use('/api/admin', adminBillingPaymentRouter);
+app.use('/api/admin', adminJobGalleryRouter);
 
 // 404 & centralized error handling
 app.use(notFoundHandler);

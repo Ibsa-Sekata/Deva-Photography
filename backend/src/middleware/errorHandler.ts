@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
+import multer from 'multer';
 import { ZodError } from 'zod';
 import { env } from '../config/env';
 import { AppError } from '../utils/AppError';
@@ -24,6 +25,15 @@ export function errorHandler(
       code: err.code,
       message: err.message,
       ...(err.details !== undefined && { errors: err.details }),
+    });
+    return;
+  }
+
+  if (err instanceof multer.MulterError) {
+    res.status(400).json({
+      success: false,
+      code: 'UPLOAD_ERROR',
+      message: err.message,
     });
     return;
   }
