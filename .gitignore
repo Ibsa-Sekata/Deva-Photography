@@ -47,9 +47,11 @@ backend/src/generated/
 backend/prisma/*.db
 backend/prisma/*.db-journal
 
-# ─── Test coverage ────────────────────────────────────────────────
+# ─── Test coverage & local dev scratch/mail outbox ────────────────
 coverage/
 **/coverage/
+tmp/
+**/tmp/
 
 # ─── OS & editor junk ─────────────────────────────────────────────
 .DS_Store

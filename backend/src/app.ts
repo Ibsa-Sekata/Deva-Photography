@@ -1,59 +1,62 @@
-import express, { Application, Request, Response, NextFunction } from 'express';
+import express, { Application } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
-import rateLimit from 'express-rate-limit';
 
+import { env } from './config/env';
+import { errorHandler, notFoundHandler } from './middleware/errorHandler';
+import { apiRateLimiter } from './middleware/rateLimiter';
+import adminServiceRouter from './routes/adminService.routes';
+import adminStudioRouter from './routes/adminStudio.routes';
+import adminUserRouter from './routes/adminUser.routes';
+import authRouter from './routes/auth.routes';
+import bankAccountRouter from './routes/bankAccount.routes';
 import healthRouter from './routes/health';
+import profileRouter from './routes/profile.routes';
+import serviceRouter from './routes/service.routes';
+import { jsonReplacer } from './utils/serializer';
 
 const app: Application = express();
 
-// ─── Security headers ─────────────────────────────────────────────────────────
+// Ensure any BigInt or Prisma.Decimal values in JSON payloads serialize safely
+app.set('json replacer', jsonReplacer);
+
+// Security headers
 app.use(helmet());
 
-// ─── CORS ─────────────────────────────────────────────────────────────────────
+// CORS
 app.use(
   cors({
-    origin: process.env.CORS_ORIGIN ?? 'http://localhost:5173',
+    origin: env.CORS_ORIGIN,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
   })
 );
 
-// ─── Request logging ──────────────────────────────────────────────────────────
-if (process.env.NODE_ENV !== 'test') {
+// Request logging
+if (env.NODE_ENV !== 'test') {
   app.use(morgan('dev'));
 }
 
-// ─── Body parsing ─────────────────────────────────────────────────────────────
+// Body parsing
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// ─── Global rate limiter ──────────────────────────────────────────────────────
-app.use(
-  '/api',
-  rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 200,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: { success: false, message: 'Too many requests, please try again later.' },
-  })
-);
+// Global rate limiter
+app.use('/api', apiRateLimiter);
 
-// ─── Routes ───────────────────────────────────────────────────────────────────
+// Routes
 app.use('/api', healthRouter);
+app.use('/api/auth', authRouter);
+app.use('/api/users', profileRouter);
+app.use('/api/services', serviceRouter);
+app.use('/api/bank-accounts', bankAccountRouter);
+app.use('/api/admin/users', adminUserRouter);
+app.use('/api/admin', adminServiceRouter);
+app.use('/api/admin', adminStudioRouter);
 
-// ─── 404 handler ──────────────────────────────────────────────────────────────
-app.use((_req: Request, res: Response) => {
-  res.status(404).json({ success: false, message: 'Route not found.' });
-});
-
-// ─── Global error handler ─────────────────────────────────────────────────────
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
-  console.error('[ERROR]', err.message);
-  res.status(500).json({ success: false, message: 'Internal server error.' });
-});
+// 404 & centralized error handling
+app.use(notFoundHandler);
+app.use(errorHandler);
 
 export default app;

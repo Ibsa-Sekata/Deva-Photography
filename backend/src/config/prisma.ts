@@ -3,7 +3,7 @@ import { PrismaClient } from '@prisma/client';
 /**
  * Singleton Prisma client.
  * Re-using the same instance avoids exhausting the connection pool
- * during hot-reload in development (ts-node-dev).
+ * during hot-reload in development (tsx watch).
  */
 declare global {
   // eslint-disable-next-line no-var
@@ -21,4 +21,8 @@ export const prisma: PrismaClient =
 
 if (process.env.NODE_ENV !== 'production') {
   global.__prisma = prisma;
+}
+
+export async function disconnectPrisma(): Promise<void> {
+  await prisma.$disconnect();
 }
