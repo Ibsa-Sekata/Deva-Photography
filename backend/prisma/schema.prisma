@@ -1,0 +1,41 @@
+// Prisma schema for Photography Studio Management System
+// Documentation: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ──────────────────────────────────────────────
+//  Enums
+// ──────────────────────────────────────────────
+
+enum Role {
+  ADMIN
+  PHOTOGRAPHER
+  CUSTOMER
+}
+
+// ──────────────────────────────────────────────
+//  Models — foundation only (expanded in later
+//  milestones for bookings, payments, etc.)
+// ──────────────────────────────────────────────
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String   // bcrypt hash — never store plaintext
+  name      String
+  phone     String?
+  role      Role     @default(CUSTOMER)
+  avatarUrl String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("users")
+}

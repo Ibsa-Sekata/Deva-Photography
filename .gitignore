@@ -1,0 +1,69 @@
+# ─── Environment files — NEVER commit real secrets ────────────────
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+
+# ─── Dependencies ─────────────────────────────────────────────────
+node_modules/
+**/node_modules/
+.pnp
+.pnp.*
+
+# ─── Build, TypeScript, and Vite cache outputs ────────────────────
+dist/
+**/dist/
+dist-ssr/
+**/dist-ssr/
+build/
+**/build/
+*.tsbuildinfo
+.vite/
+**/.vite/
+.cache/
+**/.cache/
+
+# ─── Logs ─────────────────────────────────────────────────────────
+logs/
+**/logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# ─── Uploaded files (receipts & studio photos) ───────────────────
+uploads/*
+backend/uploads/*
+!uploads/.gitkeep
+!backend/uploads/.gitkeep
+
+# ─── Prisma generated client & local DB files ─────────────────────
+backend/node_modules/.prisma/
+backend/src/generated/
+backend/prisma/*.db
+backend/prisma/*.db-journal
+
+# ─── Test coverage ────────────────────────────────────────────────
+coverage/
+**/coverage/
+
+# ─── OS & editor junk ─────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+*.local
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+
+docs
