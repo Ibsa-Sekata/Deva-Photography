@@ -622,3 +622,37 @@ export interface AuditLogsResponse extends PaginatedResult<AuditLogItem> {
     users: AuditLogActor[];
   };
 }
+
+export interface PublicStudioSummary {
+  studioName: string;
+  currencyCode: string;
+  depositPercentage: number;
+  includedRevisionRounds: number;
+}
+
+export interface PublicTestimonial {
+  id: string;
+  rating: number;
+  comment: string | null;
+  adminResponse: string | null;
+  isReviewed: boolean;
+  createdAt: string;
+  serviceName: string | null;
+  packageName: string | null;
+  clientName: string;
+}
+
+export interface PublicLandingMetrics {
+  activeServicesCount: number;
+  activePackagesCount: number;
+  completedBookingsCount: number;
+  visibleTestimonialsCount: number;
+  averageRating: number | null;
+}
+
+export interface PublicLandingData {
+  studio: PublicStudioSummary;
+  services: ServiceItem[];
+  testimonials: PublicTestimonial[];
+  metrics: PublicLandingMetrics;
+}

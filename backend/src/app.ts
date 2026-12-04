@@ -27,6 +27,7 @@ import {
 } from './routes/jobGallery.routes';
 import notificationRouter from './routes/notification.routes';
 import profileRouter from './routes/profile.routes';
+import publicRouter from './routes/public.routes';
 import {
   adminQuotationContractRouter,
   quotationContractRouter,
@@ -73,6 +74,7 @@ app.use('/api', apiRateLimiter);
 app.use('/api', healthRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/users', profileRouter);
+app.use('/api/public', publicRouter);
 app.use('/api/services', serviceRouter);
 app.use('/api/bank-accounts', bankAccountRouter);
 app.use('/api/bookings', bookingRouter);

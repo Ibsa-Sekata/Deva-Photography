@@ -31,6 +31,16 @@ export default {
           canvas: '#F6F7FB',
           amethyst: '#6D28D9',
         },
+        // Design 7 Premium Hybrid Luxury palette
+        luxury: {
+          charcoal: '#151515',
+          obsidian: '#0B0B0B',
+          cream: '#F8F4ED',
+          ivory: '#FFFCF7',
+          gold: '#C8A46A',
+          bronze: '#A9824D',
+          warmgray: '#817B72',
+        },
       },
       boxShadow: {
         card: '0 4px 20px -2px rgba(17, 22, 34, 0.06)',

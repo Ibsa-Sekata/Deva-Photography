@@ -9,6 +9,7 @@ import type {
   PaginatedResult,
   PaymentSummary,
   PhotographyJobSummary,
+  PublicLandingData,
   ServiceItem,
   StudioBankAccount,
   StudioSettings,
@@ -30,6 +31,29 @@ export async function fetchHealthStatus(): Promise<HealthStatus> {
 export async function fetchPublicServices(): Promise<ServiceItem[]> {
   const res = await api.get<ApiResponse<{ services: ServiceItem[] }>>('/services');
   return res.data.data?.services ?? [];
+}
+
+export async function fetchPublicLandingData(): Promise<PublicLandingData> {
+  const res = await api.get<ApiResponse<PublicLandingData>>('/public/landing');
+  return (
+    res.data.data ?? {
+      studio: {
+        studioName: 'Deva Photography Studio',
+        currencyCode: 'ETB',
+        depositPercentage: 30,
+        includedRevisionRounds: 2,
+      },
+      services: [],
+      testimonials: [],
+      metrics: {
+        activeServicesCount: 0,
+        activePackagesCount: 0,
+        completedBookingsCount: 0,
+        visibleTestimonialsCount: 0,
+        averageRating: null,
+      },
+    }
+  );
 }
 
 export async function fetchAdminOverviewData() {
