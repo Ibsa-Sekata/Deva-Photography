@@ -6,20 +6,35 @@ export default {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+        serif: ['"Playfair Display"', 'Georgia', 'serif'],
+      },
       colors: {
-        // Brand palette for Deva Photography
+        // Brand gold palette for Deva Photography
         brand: {
           50:  '#fdf8f0',
           100: '#faefd9',
           200: '#f4dca8',
           300: '#ecc36d',
           400: '#e3a63a',
-          500: '#d4891e',
-          600: '#b96c14',
-          700: '#9a5213',
-          800: '#7d4116',
-          900: '#673717',
+          500: '#d4962a',
+          600: '#b97719',
+          700: '#9a5a14',
+          800: '#7d4616',
+          900: '#673a17',
         },
+        studio: {
+          navy: '#111622',
+          charcoal: '#151A25',
+          slate: '#1E2535',
+          canvas: '#F6F7FB',
+          amethyst: '#6D28D9',
+        },
+      },
+      boxShadow: {
+        card: '0 4px 20px -2px rgba(17, 22, 34, 0.06)',
+        glow: '0 8px 30px -4px rgba(212, 150, 42, 0.25)',
       },
     },
   },

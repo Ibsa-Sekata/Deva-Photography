@@ -1,0 +1,86 @@
+import api from './api';
+import type {
+  ApiResponse,
+  BookingSummary,
+  GallerySummary,
+  InvoiceSummary,
+  PaginatedResult,
+  PaymentSummary,
+  PhotographyJobSummary,
+  ServiceItem,
+  StudioBankAccount,
+  StudioSettings,
+  User,
+} from '../types';
+
+export interface HealthStatus {
+  status: string;
+  message: string;
+  database: 'connected' | 'unreachable';
+  timestamp: string;
+}
+
+export async function fetchHealthStatus(): Promise<HealthStatus> {
+  const res = await api.get<HealthStatus>('/health');
+  return res.data;
+}
+
+export async function fetchPublicServices(): Promise<ServiceItem[]> {
+  const res = await api.get<ApiResponse<{ services: ServiceItem[] }>>('/services');
+  return res.data.data?.services ?? [];
+}
+
+export async function fetchAdminOverviewData() {
+  const [usersRes, servicesRes, bookingsRes, paymentsRes, jobsRes, settingsRes, banksRes] =
+    await Promise.all([
+      api.get<ApiResponse<PaginatedResult<User>>>('/admin/users?pageSize=5'),
+      api.get<ApiResponse<{ services: ServiceItem[] }>>('/admin/services'),
+      api.get<ApiResponse<PaginatedResult<BookingSummary>>>('/admin/bookings?pageSize=5'),
+      api.get<ApiResponse<PaginatedResult<PaymentSummary>>>(
+        '/admin/payments?status=UNDER_VERIFICATION&pageSize=5'
+      ),
+      api.get<ApiResponse<{ jobs: PhotographyJobSummary[] }>>('/admin/jobs'),
+      api.get<ApiResponse<{ settings: StudioSettings }>>('/admin/settings'),
+      api.get<ApiResponse<{ bankAccounts: StudioBankAccount[] }>>('/admin/bank-accounts'),
+    ]);
+
+  return {
+    totalUsers: usersRes.data.data?.pagination.total ?? 0,
+    services: servicesRes.data.data?.services ?? [],
+    bookings: bookingsRes.data.data?.items ?? [],
+    totalBookings: bookingsRes.data.data?.pagination.total ?? 0,
+    pendingPayments: paymentsRes.data.data?.items ?? [],
+    totalPendingPayments: paymentsRes.data.data?.pagination.total ?? 0,
+    jobs: jobsRes.data.data?.jobs ?? [],
+    settings: settingsRes.data.data?.settings ?? null,
+    bankAccounts: banksRes.data.data?.bankAccounts ?? [],
+  };
+}
+
+export async function fetchPhotographerOverviewData(): Promise<PhotographyJobSummary[]> {
+  const res = await api.get<ApiResponse<{ jobs: PhotographyJobSummary[] }>>(
+    '/photographer/jobs'
+  );
+  return res.data.data?.jobs ?? [];
+}
+
+export async function fetchCustomerOverviewData() {
+  const [bookingsRes, invoicesRes, galleriesRes, banksRes, servicesRes] =
+    await Promise.all([
+      api.get<ApiResponse<PaginatedResult<BookingSummary>>>('/bookings?pageSize=5'),
+      api.get<ApiResponse<PaginatedResult<InvoiceSummary>>>('/invoices?pageSize=5'),
+      api.get<ApiResponse<{ galleries: GallerySummary[] }>>('/galleries'),
+      api.get<ApiResponse<{ bankAccounts: StudioBankAccount[] }>>('/bank-accounts'),
+      api.get<ApiResponse<{ services: ServiceItem[] }>>('/services'),
+    ]);
+
+  return {
+    bookings: bookingsRes.data.data?.items ?? [],
+    totalBookings: bookingsRes.data.data?.pagination.total ?? 0,
+    invoices: invoicesRes.data.data?.items ?? [],
+    totalInvoices: invoicesRes.data.data?.pagination.total ?? 0,
+    galleries: galleriesRes.data.data?.galleries ?? [],
+    bankAccounts: banksRes.data.data?.bankAccounts ?? [],
+    services: servicesRes.data.data?.services ?? [],
+  };
+}

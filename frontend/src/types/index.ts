@@ -1,37 +1,320 @@
-// ─────────────────────────────────────────────
-//  Shared TypeScript types used across the app
-// ─────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+//  Shared TypeScript types aligned with PSMS backend DTOs
+// ─────────────────────────────────────────────────────────────────────────────
 
 export type UserRole = 'ADMIN' | 'PHOTOGRAPHER' | 'CUSTOMER';
 
-export interface User {
+export interface CustomerProfile {
   id: string;
-  email: string;
-  name: string;
-  role: UserRole;
-  phone?: string;
-  avatarUrl?: string;
+  address: string | null;
+  preferredContactMethod: string | null;
+  profileNotes: string | null;
   createdAt: string;
+  updatedAt: string;
 }
 
-export interface AuthTokenPayload {
-  userId: string;
+export interface PhotographerProfile {
+  id: string;
+  specialization: string | null;
+  bio: string | null;
+  availabilityNotes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface User {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string | null;
   role: UserRole;
-  iat: number;
-  exp: number;
+  isActive: boolean;
+  mustChangePassword: boolean;
+  emailVerifiedAt: string | null;
+  lastLoginAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  customerProfile?: CustomerProfile | null;
+  photographerProfile?: PhotographerProfile | null;
 }
 
 export interface ApiResponse<T = unknown> {
   success: boolean;
-  data?: T;
+  code?: string;
   message?: string;
+  data?: T;
   errors?: Record<string, string[]>;
 }
 
-export interface PaginatedResponse<T> {
-  data: T[];
+export interface PaginationMeta {
   total: number;
   page: number;
   pageSize: number;
   totalPages: number;
+}
+
+export interface PaginatedResult<T> {
+  items: T[];
+  pagination: PaginationMeta;
+}
+
+export interface ServicePackage {
+  id: string;
+  serviceId: string;
+  name: string;
+  description: string | null;
+  price: string;
+  includedPhotos: number | null;
+  durationMinutes: number | null;
+  isActive: boolean;
+}
+
+export interface ServiceItem {
+  id: string;
+  name: string;
+  description: string | null;
+  basePrice: string | null;
+  durationMinutes: number | null;
+  isActive: boolean;
+  packages: ServicePackage[];
+}
+
+export interface StudioSettings {
+  id: string;
+  studioName: string;
+  depositPercentage: string;
+  currencyCode: string;
+  maxReceiptSizeMb: number;
+  acceptedReceiptFormats: string[];
+  includedRevisionRounds: number;
+  paymentReviewTargetHours: number;
+  updatedAt: string;
+}
+
+export interface StudioBankAccount {
+  id: string;
+  bankName: string;
+  accountHolder: string;
+  accountNumber: string;
+  branchName: string | null;
+  instructions: string | null;
+  isActive?: boolean;
+}
+
+export interface QuotationItem {
+  id: string;
+  quotationId: string;
+  description: string;
+  quantity: string;
+  unitPrice: string;
+  lineTotal: string;
+}
+
+export interface Quotation {
+  id: string;
+  bookingId: string;
+  quotationNumber: string;
+  versionNumber: number;
+  subtotal: string;
+  discountAmount: string;
+  taxAmount: string;
+  totalAmount: string;
+  currencyCode: string;
+  terms: string | null;
+  status: string;
+  validUntil: string | null;
+  respondedAt: string | null;
+  createdAt: string;
+  items: QuotationItem[];
+}
+
+export interface Contract {
+  id: string;
+  bookingId: string;
+  contractNumber: string;
+  contractText: string;
+  status: string;
+  acceptedByCustomerAt: string | null;
+  createdAt: string;
+}
+
+export interface PaymentReceipt {
+  id: string;
+  paymentId: string;
+  originalFilename: string;
+  mimeType: string;
+  fileSizeBytes: string;
+  fileHash: string | null;
+  uploadedAt: string;
+  isCurrent: boolean;
+}
+
+export interface PaymentVerificationEvent {
+  id: string;
+  paymentId: string;
+  adminUserId: string;
+  decision: 'APPROVED' | 'REJECTED' | 'REQUEST_RESUBMISSION';
+  notes: string | null;
+  bankChecked: boolean;
+  eventAt: string;
+}
+
+export interface PaymentSummary {
+  id: string;
+  invoiceId: string;
+  amount: string;
+  currencyCode: string;
+  paymentMethod: string;
+  bankName: string;
+  transactionReference: string;
+  transferDate: string;
+  status: string;
+  submittedAt: string | null;
+  verifiedAt: string | null;
+  rejectionReason: string | null;
+  receipts?: PaymentReceipt[];
+  verificationEvents?: PaymentVerificationEvent[];
+  invoice?: {
+    id: string;
+    invoiceNumber: string;
+    totalAmount: string;
+    amountPaid: string;
+    balanceDue: string;
+    status: string;
+    bookingId: string;
+  };
+  customer?: {
+    id: string;
+    user?: { id: string; fullName: string; email: string; phone: string | null };
+  };
+}
+
+export interface InvoiceSummary {
+  id: string;
+  bookingId: string;
+  invoiceNumber: string;
+  subtotal: string;
+  discountAmount: string;
+  taxAmount: string;
+  totalAmount: string;
+  amountPaid: string;
+  balanceDue: string;
+  currencyCode: string;
+  dueDate: string | null;
+  status: string;
+  createdAt: string;
+  booking?: {
+    id: string;
+    bookingNumber: string;
+    status: string;
+    bookingType: string;
+  };
+  payments?: PaymentSummary[];
+}
+
+export interface PhotoSelection {
+  id: string;
+  photoAssetId: string;
+  customerId: string;
+  selectionType: 'FAVORITE' | 'FINAL_APPROVAL';
+  createdAt: string;
+}
+
+export interface RevisionRequest {
+  id: string;
+  photoAssetId: string;
+  customerId: string;
+  roundNumber: number;
+  description: string;
+  status: 'OPEN' | 'IN_PROGRESS' | 'COMPLETED' | 'DECLINED';
+  handledBy: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+}
+
+export interface PhotoAsset {
+  id: string;
+  jobId: string;
+  galleryId: string | null;
+  assetType: 'ORIGINAL' | 'PREVIEW' | 'FINAL' | 'VIDEO';
+  originalFilename: string;
+  mimeType: string;
+  fileSizeBytes: string;
+  caption: string | null;
+  isPublished: boolean;
+  uploadedAt: string;
+  selections?: PhotoSelection[];
+  revisionRequests?: RevisionRequest[];
+}
+
+export interface PhotographyJobSummary {
+  id: string;
+  bookingId: string;
+  jobNumber: string;
+  scheduledAt: string | null;
+  status: string;
+  shootNotes: string | null;
+  createdAt?: string;
+  booking?: {
+    id?: string;
+    bookingNumber: string;
+    requestedDate: string;
+    location: string | null;
+    customerRequirements?: string | null;
+    status?: string;
+    service?: { id: string; name: string };
+    package?: { id: string; name: string; includedPhotos: number | null } | null;
+    customer?: {
+      id: string;
+      user?: { id: string; fullName: string; phone: string | null };
+    };
+  };
+  assignments?: Array<{
+    id: string;
+    photographerId: string;
+    assignmentStatus: string;
+    assignedAt: string;
+    photographer?: {
+      id: string;
+      specialization: string | null;
+      user?: { id: string; fullName: string; email: string; phone?: string | null };
+    };
+  }>;
+  gallery?: GallerySummary | null;
+  photoAssets?: PhotoAsset[];
+}
+
+export interface GallerySummary {
+  id: string;
+  jobId: string;
+  customerId?: string;
+  title: string;
+  status: string;
+  publishedAt: string | null;
+  job?: { id: string; jobNumber: string; status: string };
+  photoAssets?: PhotoAsset[];
+}
+
+export interface BookingSummary {
+  id: string;
+  bookingNumber: string;
+  bookingType: 'STANDARD' | 'CUSTOM';
+  status: string;
+  requestedDate: string;
+  requestedStartTime: string | null;
+  location: string | null;
+  customerRequirements: string | null;
+  rejectionReason: string | null;
+  rescheduleCancelNotes: string | null;
+  createdAt: string;
+  service?: ServiceItem;
+  package?: ServicePackage | null;
+  customer?: {
+    id: string;
+    user?: { id: string; fullName: string; email: string; phone: string | null };
+  };
+  quotations?: Quotation[];
+  contract?: Contract | null;
+  invoices?: InvoiceSummary[];
+  photographyJob?: PhotographyJobSummary | null;
 }
