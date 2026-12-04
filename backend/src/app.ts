@@ -37,16 +37,21 @@ import { jsonReplacer } from './utils/serializer';
 
 const app: Application = express();
 
+// Trust reverse proxy headers (X-Forwarded-For) when deployed behind Nginx / load balancer
+if (env.TRUST_PROXY > 0) {
+  app.set('trust proxy', env.TRUST_PROXY);
+}
+
 // Ensure any BigInt or Prisma.Decimal values in JSON payloads serialize safely
 app.set('json replacer', jsonReplacer);
 
 // Security headers
 app.use(helmet());
 
-// CORS
+// CORS (supports single origin or comma-separated list from CORS_ORIGIN)
 app.use(
   cors({
-    origin: env.CORS_ORIGIN,
+    origin: env.CORS_ORIGINS.length === 1 ? env.CORS_ORIGINS[0] : env.CORS_ORIGINS,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
   })

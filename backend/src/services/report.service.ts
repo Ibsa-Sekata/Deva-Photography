@@ -8,6 +8,7 @@ import {
   PaymentStatus,
   Prisma,
 } from '@prisma/client';
+import { env } from '../config/env';
 import { prisma } from '../config/prisma';
 import { buildCsvDocument, buildSummaryPdfBuffer } from '../utils/pdfReport';
 import { serializeData } from '../utils/serializer';
@@ -30,13 +31,7 @@ export interface ResolvedDateRange {
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 function getStudioTimezone(): string {
-  const tz = process.env.STUDIO_TIMEZONE || 'Africa/Addis_Ababa';
-  try {
-    new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
-    return tz;
-  } catch {
-    return 'UTC';
-  }
+  return env.STUDIO_TIMEZONE;
 }
 
 function getTodayDateStringInTz(tz: string): string {

@@ -19,14 +19,14 @@ router.get('/health', async (_req: Request, res: Response) => {
   }
 
   const payload = {
-    success: true,
-    status: 'ok',
-    message: 'PSMS API is running',
+    success: dbStatus === 'connected',
+    status: dbStatus === 'connected' ? 'ok' : 'degraded',
+    message: dbStatus === 'connected' ? 'PSMS API is running' : 'Database unreachable',
     database: dbStatus,
     timestamp: new Date().toISOString(),
   };
 
-  const httpStatus = dbStatus === 'connected' ? 200 : 200; // still return 200 so frontend loads
+  const httpStatus = dbStatus === 'connected' ? 200 : 503;
   res.status(httpStatus).json(payload);
 });
 

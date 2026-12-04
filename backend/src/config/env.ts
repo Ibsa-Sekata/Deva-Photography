@@ -9,6 +9,9 @@ const envSchema = z.object({
     .min(32, 'JWT_SECRET must be at least 32 characters long'),
   JWT_EXPIRES_IN: z.string().min(1).default('1d'),
   CORS_ORIGIN: z.string().min(1).default('http://localhost:5173'),
+  TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
+  UPLOAD_DIR: z.string().trim().min(1).default('uploads'),
+  STUDIO_TIMEZONE: z.string().trim().min(1).default('Africa/Addis_Ababa'),
   PASSWORD_RESET_EXPIRES_MINUTES: z.coerce.number().int().min(5).max(120).default(15),
   MAIL_PROVIDER: z.enum(['dev_sink', 'webhook', 'disabled']).optional(),
   MAIL_FROM: z.string().email().default('no-reply@devaphotography.local'),
@@ -45,9 +48,26 @@ function loadEnv() {
     throw new Error('MAIL_WEBHOOK_URL is required when MAIL_PROVIDER=webhook.');
   }
 
+  const corsOrigins = data.CORS_ORIGIN.split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+
+  if (corsOrigins.length === 0) {
+    throw new Error('CORS_ORIGIN must include at least one allowed origin.');
+  }
+
+  let validatedTz = data.STUDIO_TIMEZONE;
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone: validatedTz }).format(new Date());
+  } catch {
+    validatedTz = 'UTC';
+  }
+
   return {
     ...data,
     MAIL_PROVIDER: mailProvider,
+    CORS_ORIGINS: corsOrigins,
+    STUDIO_TIMEZONE: validatedTz,
   } as const;
 }
 
