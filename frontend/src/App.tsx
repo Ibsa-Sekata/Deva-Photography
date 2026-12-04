@@ -10,6 +10,7 @@ import AdminBankAccountsPage from './pages/admin/AdminBankAccountsPage';
 import AdminBookingsPage from './pages/admin/AdminBookingsPage';
 import AdminContractsPage from './pages/admin/AdminContractsPage';
 import AdminDashboardPage from './pages/admin/AdminDashboardPage';
+import AdminExpensesPage from './pages/admin/AdminExpensesPage';
 import AdminFeedbackPage from './pages/admin/AdminFeedbackPage';
 import AdminGalleriesPage from './pages/admin/AdminGalleriesPage';
 import AdminInvoicesPage from './pages/admin/AdminInvoicesPage';
@@ -75,6 +76,7 @@ function App() {
           <Route path="/admin/contracts" element={<AdminContractsPage />} />
           <Route path="/admin/invoices" element={<AdminInvoicesPage />} />
           <Route path="/admin/payments" element={<AdminPaymentsPage />} />
+          <Route path="/admin/expenses" element={<AdminExpensesPage />} />
           <Route path="/admin/jobs" element={<AdminJobsPage />} />
           <Route path="/admin/galleries" element={<AdminGalleriesPage />} />
           <Route path="/admin/feedback" element={<AdminFeedbackPage />} />

@@ -12,6 +12,7 @@ import {
   Settings,
   Star,
   Users,
+  Wallet,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import StarRating from '../../components/common/StarRating';
@@ -23,6 +24,7 @@ import { getApiErrorMessage } from '../../services/api';
 import { fetchAdminOverviewData } from '../../services/dashboard.service';
 import type {
   BookingSummary,
+  ExpenseStats,
   FeedbackStats,
   PaymentSummary,
   PhotographyJobSummary,
@@ -42,6 +44,7 @@ interface AdminOverviewState {
   settings: StudioSettings | null;
   bankAccounts: StudioBankAccount[];
   feedbackStats: FeedbackStats | null;
+  expenseStats: ExpenseStats | null;
 }
 
 export default function AdminDashboardPage() {
@@ -339,6 +342,107 @@ export default function AdminDashboardPage() {
                 <p className="text-xs text-slate-500">
                   No customer feedback submitted yet. Reviews will appear here once customers rate completed bookings.
                 </p>
+              )}
+            </section>
+
+            {/* Studio Expenses Live Summary */}
+            <section className="studio-card p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-2.5">
+                  <Wallet className="h-5 w-5 text-brand-500" />
+                  <div>
+                    <h2 className="font-serif text-lg font-bold text-studio-navy">
+                      Studio Expenses Overview
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Live operational spending totals, categories, and recent entries
+                    </p>
+                  </div>
+                </div>
+                <Link to="/admin/expenses" className="studio-btn-outline text-xs">
+                  Manage Expenses
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+
+              {data?.expenseStats ? (
+                <div className="grid gap-6 lg:grid-cols-12">
+                  <div className="grid gap-3 sm:grid-cols-2 lg:col-span-4">
+                    <div className="rounded-xl bg-slate-50 p-4">
+                      <p className="text-xs text-slate-500">Total Active Expenses</p>
+                      <p className="mt-1 font-serif text-xl font-bold text-studio-navy">
+                        {data.expenseStats.currencyCode}{' '}
+                        {Number(data.expenseStats.totalActiveAmount).toLocaleString()}
+                      </p>
+                      <p className="mt-1 text-[11px] text-slate-400">
+                        {data.expenseStats.totalActiveCount} active entries
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-slate-50 p-4">
+                      <p className="text-xs text-slate-500">Current Month</p>
+                      <p className="mt-1 font-serif text-xl font-bold text-brand-600">
+                        {data.expenseStats.currencyCode}{' '}
+                        {Number(data.expenseStats.currentMonthAmount).toLocaleString()}
+                      </p>
+                      <p className="mt-1 text-[11px] text-slate-400">
+                        {data.expenseStats.currentMonthCount} entries this month
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-4 lg:col-span-4 space-y-2">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                      Category Breakdown
+                    </p>
+                    {data.expenseStats.categoryBreakdown.length === 0 ? (
+                      <p className="text-xs text-slate-400">No active expenses yet.</p>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {data.expenseStats.categoryBreakdown.slice(0, 4).map((cat) => (
+                          <div
+                            key={cat.category}
+                            className="flex items-center justify-between text-xs"
+                          >
+                            <span className="truncate text-slate-600 pr-2">
+                              {cat.category}
+                            </span>
+                            <span className="font-semibold text-studio-navy shrink-0">
+                              {data.expenseStats!.currencyCode}{' '}
+                              {Number(cat.totalAmount).toLocaleString()}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-4 lg:col-span-4 space-y-2">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                      Recent Expenses
+                    </p>
+                    {data.expenseStats.recentExpenses.length === 0 ? (
+                      <p className="text-xs text-slate-400">No recent expenses recorded.</p>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {data.expenseStats.recentExpenses.slice(0, 4).map((exp) => (
+                          <div
+                            key={exp.id}
+                            className="flex items-center justify-between text-xs gap-2"
+                          >
+                            <span className="truncate font-medium text-studio-navy">
+                              {exp.title}
+                            </span>
+                            <span className="text-slate-600 shrink-0">
+                              {exp.currencyCode} {Number(exp.amount).toLocaleString()}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500">No expense data available.</p>
               )}
             </section>
 

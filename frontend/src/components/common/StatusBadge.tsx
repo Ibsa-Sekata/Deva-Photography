@@ -4,6 +4,7 @@ const STATUS_STYLES: Record<string, string> = {
   PAID: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   PUBLISHED: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   COMPLETED: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  ACTIVE: 'bg-emerald-50 text-emerald-700 border-emerald-200',
 
   PENDING_APPROVAL: 'bg-amber-50 text-amber-700 border-amber-200',
   UNDER_VERIFICATION: 'bg-amber-50 text-amber-700 border-amber-200',
@@ -18,6 +19,7 @@ const STATUS_STYLES: Record<string, string> = {
   REJECTED: 'bg-rose-50 text-rose-700 border-rose-200',
   CANCELLED: 'bg-rose-50 text-rose-700 border-rose-200',
   OVERDUE: 'bg-rose-50 text-rose-700 border-rose-200',
+  VOIDED: 'bg-rose-50 text-rose-700 border-rose-200',
 };
 
 export default function StatusBadge({ status }: { status: string }) {

@@ -17,6 +17,7 @@ import {
   billingPaymentRouter,
 } from './routes/billingPayment.routes';
 import bookingRouter from './routes/booking.routes';
+import expenseRouter from './routes/expense.routes';
 import { adminFeedbackRouter, feedbackRouter } from './routes/feedback.routes';
 import healthRouter from './routes/health';
 import {
@@ -83,6 +84,7 @@ app.use('/api/admin', adminQuotationContractRouter);
 app.use('/api/admin', adminBillingPaymentRouter);
 app.use('/api/admin', adminJobGalleryRouter);
 app.use('/api/admin', adminFeedbackRouter);
+app.use('/api/admin/expenses', expenseRouter);
 
 // 404 & centralized error handling
 app.use(notFoundHandler);

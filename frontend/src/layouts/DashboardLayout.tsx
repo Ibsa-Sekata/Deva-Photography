@@ -22,6 +22,7 @@ import {
   Star,
   User as UserIcon,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -95,6 +96,7 @@ function getNavItems(role: UserRole, unreadCount: number): NavItem[] {
         { label: 'Contracts', to: '/admin/contracts', icon: FileCheck2 },
         { label: 'Invoices', to: '/admin/invoices', icon: FileText },
         { label: 'Payments', to: '/admin/payments', icon: Receipt },
+        { label: 'Expenses', to: '/admin/expenses', icon: Wallet },
         { label: 'Photography Jobs', to: '/admin/jobs', icon: Briefcase },
         { label: 'Galleries', to: '/admin/galleries', icon: Images },
         { label: 'Customer Feedback', to: '/admin/feedback', icon: Star },

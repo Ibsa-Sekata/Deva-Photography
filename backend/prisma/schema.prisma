@@ -103,6 +103,13 @@ enum PaymentStatus {
   @@map("payment_status")
 }
 
+enum ExpenseStatus {
+  ACTIVE
+  VOIDED
+
+  @@map("expense_status")
+}
+
 enum VerificationDecision {
   APPROVED
   REJECTED
@@ -208,6 +215,7 @@ model User {
   notifications            Notification[]
   auditLogs                AuditLog[]
   recordedExpenses         Expense[]                  @relation("ExpenseRecordedBy")
+  voidedExpenses           Expense[]                  @relation("ExpenseVoidedBy")
 
   @@index([role, isActive], map: "idx_users_role_active")
   @@map("users")
@@ -730,19 +738,32 @@ model AuditLog {
 }
 
 model Expense {
-  id              BigInt   @id @default(autoincrement())
-  category        String   @db.VarChar(100)
-  description     String?  @db.Text
-  amount          Decimal  @db.Decimal(12, 2)
-  currencyCode    String   @default("ETB") @map("currency_code") @db.Char(3)
-  expenseDate     DateTime @map("expense_date") @db.Date
-  recordedBy      BigInt   @map("recorded_by")
-  receiptFilePath String?  @map("receipt_file_path") @db.VarChar(500)
-  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                      BigInt        @id @default(autoincrement())
+  title                   String        @default("") @db.VarChar(180)
+  category                String        @db.VarChar(100)
+  description             String?       @db.Text
+  amount                  Decimal       @db.Decimal(12, 2)
+  currencyCode            String        @default("ETB") @map("currency_code") @db.Char(3)
+  expenseDate             DateTime      @map("expense_date") @db.Date
+  paymentMethod           String        @default("CASH") @map("payment_method") @db.VarChar(50)
+  referenceNumber         String?       @map("reference_number") @db.VarChar(120)
+  vendor                  String?       @db.VarChar(160)
+  status                  ExpenseStatus @default(ACTIVE)
+  voidReason              String?       @map("void_reason") @db.Text
+  voidedBy                BigInt?       @map("voided_by")
+  voidedAt                DateTime?     @map("voided_at") @db.Timestamptz(6)
+  recordedBy              BigInt        @map("recorded_by")
+  receiptFilePath         String?       @map("receipt_file_path") @db.VarChar(500)
+  receiptOriginalFilename String?       @map("receipt_original_filename") @db.VarChar(255)
+  receiptMimeType         String?       @map("receipt_mime_type") @db.VarChar(100)
+  createdAt               DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  recordedByUser User @relation("ExpenseRecordedBy", fields: [recordedBy], references: [id], onDelete: Restrict)
+  recordedByUser User  @relation("ExpenseRecordedBy", fields: [recordedBy], references: [id], onDelete: Restrict)
+  voidedByUser   User? @relation("ExpenseVoidedBy", fields: [voidedBy], references: [id], onDelete: Restrict)
 
   @@index([expenseDate, category], map: "idx_expenses_date_category")
+  @@index([status, expenseDate], map: "idx_expenses_status_date")
+  @@index([paymentMethod], map: "idx_expenses_payment_method")
   @@map("expenses")
 }

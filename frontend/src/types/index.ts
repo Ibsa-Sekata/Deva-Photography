@@ -386,3 +386,47 @@ export interface NotificationItem {
   readAt: string | null;
   createdAt: string;
 }
+
+export type ExpenseStatus = 'ACTIVE' | 'VOIDED';
+
+export interface ExpenseItem {
+  id: string;
+  title: string;
+  description: string | null;
+  category: string;
+  amount: string;
+  currencyCode: string;
+  expenseDate: string;
+  paymentMethod: string;
+  referenceNumber: string | null;
+  vendor: string | null;
+  status: ExpenseStatus;
+  voidReason: string | null;
+  voidedBy: string | null;
+  voidedAt: string | null;
+  recordedBy: string;
+  receiptFilePath: string | null;
+  receiptOriginalFilename: string | null;
+  receiptMimeType: string | null;
+  createdAt: string;
+  updatedAt: string;
+  recordedByUser?: { id: string; fullName: string; email: string };
+  voidedByUser?: { id: string; fullName: string; email: string } | null;
+}
+
+export interface ExpenseCategoryBreakdown {
+  category: string;
+  totalAmount: string;
+  count: number;
+}
+
+export interface ExpenseStats {
+  currencyCode: string;
+  totalActiveAmount: string;
+  totalActiveCount: number;
+  currentMonthAmount: string;
+  currentMonthCount: number;
+  voidedCount: number;
+  categoryBreakdown: ExpenseCategoryBreakdown[];
+  recentExpenses: ExpenseItem[];
+}

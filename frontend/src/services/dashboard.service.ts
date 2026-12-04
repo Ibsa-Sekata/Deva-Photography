@@ -2,6 +2,7 @@ import api from './api';
 import type {
   ApiResponse,
   BookingSummary,
+  ExpenseStats,
   FeedbackStats,
   GallerySummary,
   InvoiceSummary,
@@ -41,6 +42,7 @@ export async function fetchAdminOverviewData() {
     settingsRes,
     banksRes,
     feedbackRes,
+    expensesRes,
   ] = await Promise.all([
     api.get<ApiResponse<PaginatedResult<User>>>('/admin/users?pageSize=5'),
     api.get<ApiResponse<{ services: ServiceItem[] }>>('/admin/services'),
@@ -52,6 +54,7 @@ export async function fetchAdminOverviewData() {
     api.get<ApiResponse<{ settings: StudioSettings }>>('/admin/settings'),
     api.get<ApiResponse<{ bankAccounts: StudioBankAccount[] }>>('/admin/bank-accounts'),
     api.get<ApiResponse<{ stats: FeedbackStats }>>('/admin/feedback?pageSize=1'),
+    api.get<ApiResponse<{ stats: ExpenseStats }>>('/admin/expenses?pageSize=1'),
   ]);
 
   return {
@@ -65,6 +68,7 @@ export async function fetchAdminOverviewData() {
     settings: settingsRes.data.data?.settings ?? null,
     bankAccounts: banksRes.data.data?.bankAccounts ?? [],
     feedbackStats: feedbackRes.data.data?.stats ?? null,
+    expenseStats: expensesRes.data.data?.stats ?? null,
   };
 }
 

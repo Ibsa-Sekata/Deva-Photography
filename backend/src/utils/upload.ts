@@ -76,6 +76,7 @@ export async function saveValidatedReceiptFile(input: {
   file: Express.Multer.File;
   maxSizeMb: number;
   acceptedFormats: string[];
+  subDir?: string;
 }): Promise<{
   relativePath: string;
   originalFilename: string;
@@ -117,7 +118,7 @@ export async function saveValidatedReceiptFile(input: {
           : '.jpg';
 
   const fileHash = crypto.createHash('sha256').update(input.file.buffer).digest('hex');
-  const relativePath = path.join('receipts', `${crypto.randomUUID()}${ext}`);
+  const relativePath = path.join(input.subDir ?? 'receipts', `${crypto.randomUUID()}${ext}`);
   const fullPath = resolvePrivateUploadPath(relativePath);
 
   await fs.mkdir(path.dirname(fullPath), { recursive: true });
