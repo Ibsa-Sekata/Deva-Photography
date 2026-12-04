@@ -48,48 +48,49 @@ export default function LandingNavbar({
     <header
       className={`fixed inset-x-0 top-0 z-40 transition-all duration-300 ${
         scrolled || mobileOpen
-          ? 'border-b border-luxury-gold/20 bg-luxury-obsidian/95 py-3 backdrop-blur-md'
-          : 'border-b border-white/10 bg-gradient-to-b from-luxury-obsidian/80 to-transparent py-4'
+          ? 'border-b border-luxury-gold/20 bg-luxury-obsidian/95 py-2.5 backdrop-blur-md'
+          : 'border-b border-white/10 bg-gradient-to-b from-luxury-obsidian/80 to-transparent py-3.5 sm:py-4'
       }`}
     >
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <BrandLogo to="/" variant="dark" subtitle={studioName} />
 
-        <nav aria-label="Primary navigation" className="hidden items-center gap-8 md:flex">
+        {/* Horizontal navigation on desktop (1024px+); mobile + tablet use drawer */}
+        <nav aria-label="Primary navigation" className="hidden items-center gap-6 xl:gap-8 lg:flex">
           {NAV_LINKS.map((item) => (
             <a
               key={item.href}
               href={item.href}
-              className="text-[11px] font-medium uppercase tracking-[0.22em] text-white/85 transition duration-200 hover:text-luxury-gold focus:outline-none focus-visible:text-luxury-gold focus-visible:underline focus-visible:underline-offset-4"
+              className="whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.2em] text-white/85 transition duration-200 hover:text-luxury-gold focus:outline-none focus-visible:text-luxury-gold focus-visible:underline focus-visible:underline-offset-4"
             >
               {item.label}
             </a>
           ))}
         </nav>
 
-        <div className="hidden items-center gap-3.5 md:flex">
+        <div className="hidden items-center gap-3 lg:flex">
           {user ? (
             <>
-              <Link to={bookNowPath} className="luxury-btn-gold px-5 py-2.5">
+              <Link to={bookNowPath} className="luxury-btn-gold whitespace-nowrap px-5 py-2.5">
                 {user.role === 'CUSTOMER' ? 'Book Now' : 'Book / Portal'}
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
               <Link
                 to={dashboardPath}
-                className="rounded-sm border border-white/25 px-4 py-2.5 text-xs font-medium uppercase tracking-[0.18em] text-white/90 transition hover:border-luxury-gold hover:text-luxury-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold"
+                className="whitespace-nowrap rounded-sm border border-white/25 px-4 py-2.5 text-xs font-medium uppercase tracking-[0.18em] text-white/90 transition hover:border-luxury-gold hover:text-luxury-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold"
               >
                 {user.role.charAt(0) + user.role.slice(1).toLowerCase()} Workspace
               </Link>
             </>
           ) : (
             <>
-              <Link to={bookNowPath} className="luxury-btn-gold px-5 py-2.5">
+              <Link to={bookNowPath} className="luxury-btn-gold whitespace-nowrap px-5 py-2.5">
                 Book Now
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
               <Link
                 to="/login"
-                className="rounded-sm border border-white/25 px-4 py-2.5 text-xs font-medium uppercase tracking-[0.18em] text-white/90 transition hover:border-luxury-gold hover:text-luxury-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold"
+                className="whitespace-nowrap rounded-sm border border-white/25 px-4 py-2.5 text-xs font-medium uppercase tracking-[0.18em] text-white/90 transition hover:border-luxury-gold hover:text-luxury-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold"
               >
                 Login
               </Link>
@@ -97,44 +98,45 @@ export default function LandingNavbar({
           )}
         </div>
 
+        {/* Mobile & Tablet Hamburger Toggle */}
         <button
           type="button"
           onClick={() => setMobileOpen((prev) => !prev)}
           aria-expanded={mobileOpen}
           aria-controls="landing-mobile-drawer"
           aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-          className="inline-flex h-10 w-10 items-center justify-center rounded-sm border border-white/20 bg-luxury-obsidian/70 text-white transition hover:border-luxury-gold hover:text-luxury-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold md:hidden"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border border-white/20 bg-luxury-obsidian/70 text-white transition hover:border-luxury-gold hover:text-luxury-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold lg:hidden"
         >
           {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
       </div>
 
-      {/* Mobile Navigation Drawer */}
+      {/* Responsive Mobile & Tablet Drawer */}
       {mobileOpen && (
         <div
           id="landing-mobile-drawer"
-          className="border-t border-white/10 bg-luxury-obsidian px-5 pb-6 pt-4 md:hidden"
+          className="max-h-[calc(100dvh-4.25rem)] overflow-y-auto border-t border-white/10 bg-luxury-obsidian px-4 pb-6 pt-3 sm:px-6 lg:hidden"
         >
-          <nav aria-label="Mobile navigation" className="flex flex-col space-y-1">
+          <nav aria-label="Mobile and tablet navigation" className="flex flex-col space-y-1">
             {NAV_LINKS.map((item) => (
               <a
                 key={item.href}
                 href={item.href}
                 onClick={() => setMobileOpen(false)}
-                className="rounded-sm px-3 py-2.5 text-xs font-medium uppercase tracking-[0.2em] text-white/85 transition hover:bg-white/5 hover:text-luxury-gold"
+                className="flex min-h-[44px] items-center rounded-sm px-3 text-xs font-medium uppercase tracking-[0.2em] text-white/85 transition hover:bg-white/5 hover:text-luxury-gold"
               >
                 {item.label}
               </a>
             ))}
           </nav>
 
-          <div className="mt-5 flex flex-col gap-2.5 border-t border-white/10 pt-5">
+          <div className="mt-4 flex flex-col gap-2.5 border-t border-white/10 pt-4 sm:flex-row">
             {user ? (
               <>
                 <Link
                   to={bookNowPath}
                   onClick={() => setMobileOpen(false)}
-                  className="luxury-btn-gold w-full"
+                  className="luxury-btn-gold min-h-[46px] w-full sm:flex-1"
                 >
                   {user.role === 'CUSTOMER' ? 'Book Now' : 'Open Portal'}
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -142,7 +144,7 @@ export default function LandingNavbar({
                 <Link
                   to={dashboardPath}
                   onClick={() => setMobileOpen(false)}
-                  className="luxury-btn-outline-light w-full"
+                  className="luxury-btn-outline-light min-h-[46px] w-full sm:flex-1"
                 >
                   {user.role.charAt(0) + user.role.slice(1).toLowerCase()} Workspace
                 </Link>
@@ -152,7 +154,7 @@ export default function LandingNavbar({
                 <Link
                   to={bookNowPath}
                   onClick={() => setMobileOpen(false)}
-                  className="luxury-btn-gold w-full"
+                  className="luxury-btn-gold min-h-[46px] w-full sm:flex-1"
                 >
                   Book Now
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -160,7 +162,7 @@ export default function LandingNavbar({
                 <Link
                   to="/login"
                   onClick={() => setMobileOpen(false)}
-                  className="luxury-btn-outline-light w-full"
+                  className="luxury-btn-outline-light min-h-[46px] w-full sm:flex-1"
                 >
                   Login
                 </Link>

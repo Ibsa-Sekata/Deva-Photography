@@ -16,16 +16,18 @@ export default function BrandLogo({
   const subtitleColor = variant === 'dark' ? 'text-slate-400' : 'text-slate-500';
 
   return (
-    <Link to={to} className="inline-flex items-center gap-3 group">
-      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-500/15 border border-brand-400/40 text-brand-400 transition group-hover:bg-brand-500 group-hover:text-white">
-        <Camera className="h-5 w-5" />
+    <Link to={to} className="group inline-flex min-w-0 items-center gap-2.5 sm:gap-3">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-brand-400/40 bg-brand-500/15 text-brand-400 transition group-hover:bg-brand-500 group-hover:text-white sm:h-10 sm:w-10">
+        <Camera className="h-4 w-4 sm:h-5 sm:w-5" />
       </div>
-      <div className="leading-tight">
-        <span className={`block font-serif text-lg font-bold tracking-tight ${titleColor}`}>
+      <div className="min-w-0 leading-tight">
+        <span
+          className={`block truncate font-serif text-base font-bold tracking-tight sm:text-lg ${titleColor}`}
+        >
           Deva <span className="text-brand-400">Photography</span>
         </span>
         {subtitle && (
-          <span className={`block text-[11px] font-medium ${subtitleColor}`}>
+          <span className={`block truncate text-[10px] font-medium sm:text-[11px] ${subtitleColor}`}>
             {subtitle}
           </span>
         )}

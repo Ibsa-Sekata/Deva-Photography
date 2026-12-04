@@ -107,7 +107,7 @@ export default function HomePage() {
     : '/register';
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-luxury-obsidian text-luxury-obsidian">
+    <div className="min-h-screen overflow-x-clip bg-luxury-obsidian text-luxury-obsidian">
       {/* 1. Navigation */}
       <LandingNavbar
         studioName={landingData.studio.studioName}

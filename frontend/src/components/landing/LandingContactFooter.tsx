@@ -26,56 +26,51 @@ export default function LandingContactFooter({
 }: LandingContactFooterProps) {
   return (
     <>
-      {/* 6. Final Booking Call-to-Action with Subtle Desktop Parallax */}
+      {/* 6. Final Booking Call-to-Action */}
       <section
         id="booking-cta"
         aria-labelledby="booking-cta-heading"
-        className="relative isolate overflow-hidden bg-luxury-charcoal py-28 text-white lg:py-36"
+        className="luxury-section-pad relative isolate overflow-hidden bg-luxury-charcoal text-white"
       >
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-cover bg-center opacity-50 motion-safe:md:bg-fixed"
-          style={{ backgroundImage: "url('/images/cta-cinematic.jpg')" }}
-        />
         <img
           src="/images/cta-cinematic.jpg"
           alt="Moody studio lighting illuminating a classic camera silhouette"
           loading="lazy"
-          className="sr-only"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-50"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-luxury-obsidian/92 via-luxury-obsidian/75 to-luxury-obsidian/55" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-luxury-obsidian/92 via-luxury-obsidian/75 to-luxury-obsidian/55" />
 
         <div className="relative mx-auto max-w-4xl px-4 text-center sm:px-6 lg:px-8">
           <RevealOnScroll>
             <div className="inline-flex items-center gap-3">
-              <span className="h-px w-8 bg-luxury-gold" aria-hidden="true" />
-              <span className="text-[11px] font-semibold uppercase tracking-[0.28em] text-luxury-gold">
+              <span className="h-px w-6 bg-luxury-gold sm:w-8" aria-hidden="true" />
+              <span className="text-[10px] font-semibold uppercase tracking-[0.24em] text-luxury-gold sm:text-[11px] sm:tracking-[0.28em]">
                 Reserve Your Date
               </span>
-              <span className="h-px w-8 bg-luxury-gold" aria-hidden="true" />
+              <span className="h-px w-6 bg-luxury-gold sm:w-8" aria-hidden="true" />
             </div>
 
             <h2
               id="booking-cta-heading"
-              className="mt-6 font-serif text-4xl font-medium leading-tight tracking-tight text-white sm:text-5xl lg:text-6xl"
+              className="luxury-hero-title mt-5 font-serif font-medium tracking-tight text-white sm:mt-6"
             >
               Let&apos;s Create Something{' '}
               <span className="italic text-luxury-gold">Beautiful Together.</span>
             </h2>
 
-            <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-white/80 sm:text-lg">
+            <p className="luxury-lead mx-auto mt-5 max-w-2xl text-white/85 sm:mt-6">
               Begin your photography request online, explore bespoke options or custom quotations in{' '}
               {studio.currencyCode}, and collaborate seamlessly from session planning to final
               private gallery delivery.
             </p>
 
-            <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
-              <Link to={bookNowPath} className="luxury-btn-gold px-8 py-3.5">
+            <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:mt-10 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
+              <Link to={bookNowPath} className="luxury-btn-gold min-h-[48px] px-8 py-3.5">
                 Book Your Session
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
 
-              <a href="#services" className="luxury-btn-outline-light px-8 py-3.5">
+              <a href="#services" className="luxury-btn-outline-light min-h-[48px] px-8 py-3.5">
                 Explore Services
               </a>
             </div>
@@ -83,74 +78,74 @@ export default function LandingContactFooter({
         </div>
       </section>
 
-      {/* 7. Contact Section (Clean Cream Editorial Concierge) */}
+      {/* 7. Contact Section */}
       <section
         id="contact"
         aria-labelledby="contact-heading"
-        className="scroll-mt-20 bg-luxury-cream py-20 text-luxury-obsidian lg:py-24"
+        className="luxury-section-pad scroll-mt-20 bg-luxury-cream text-luxury-obsidian"
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <RevealOnScroll>
-            <div className="grid gap-10 border-t border-luxury-obsidian/10 pt-12 lg:grid-cols-12 lg:gap-14">
-              <div className="lg:col-span-5">
+            <div className="grid gap-10 border-t border-luxury-obsidian/10 pt-10 lg:grid-cols-12 lg:gap-14 lg:pt-12">
+              <div className="min-w-0 lg:col-span-5">
                 <p className="landing-eyebrow">Studio Concierge</p>
                 <h2
                   id="contact-heading"
-                  className="mt-3 font-serif text-3xl font-medium tracking-tight text-luxury-obsidian sm:text-4xl"
+                  className="luxury-section-title mt-3 break-words font-serif font-medium tracking-tight text-luxury-obsidian"
                 >
                   Connect With {studio.studioName}
                 </h2>
-                <p className="mt-4 text-base leading-relaxed text-luxury-warmgray">
+                <p className="luxury-lead mt-4 text-luxury-warmgray">
                   All session inquiries, quotations, contracts, bank transfer receipt uploads, and
                   private gallery deliveries are coordinated through our authenticated studio portal.
                 </p>
 
-                <div className="mt-8 flex flex-wrap items-center gap-3.5">
-                  <Link to={bookNowPath} className="luxury-btn-dark">
+                <div className="mt-7 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3.5">
+                  <Link to={bookNowPath} className="luxury-btn-dark min-h-[46px]">
                     Book Now
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                   {user ? (
-                    <Link to={dashboardPath} className="luxury-btn-outline-dark">
+                    <Link to={dashboardPath} className="luxury-btn-outline-dark min-h-[46px]">
                       {user.role.charAt(0) + user.role.slice(1).toLowerCase()} Workspace
                     </Link>
                   ) : (
-                    <Link to="/login" className="luxury-btn-outline-dark">
+                    <Link to="/login" className="luxury-btn-outline-dark min-h-[46px]">
                       Login
                     </Link>
                   )}
                 </div>
               </div>
 
-              <div className="grid gap-6 sm:grid-cols-3 lg:col-span-7">
-                <div className="border border-luxury-obsidian/10 bg-luxury-ivory p-6">
+              <div className="grid min-w-0 grid-cols-1 gap-5 sm:grid-cols-2 lg:col-span-7 lg:grid-cols-3">
+                <div className="min-w-0 border border-luxury-obsidian/10 bg-luxury-ivory p-5 sm:p-6">
                   <CalendarCheck className="h-5 w-5 text-luxury-bronze" strokeWidth={1.6} />
                   <h3 className="mt-4 font-serif text-lg font-medium text-luxury-obsidian">
                     Session Inquiries
                   </h3>
-                  <p className="mt-2 text-xs leading-relaxed text-luxury-warmgray">
+                  <p className="mt-2 break-words text-xs leading-relaxed text-luxury-warmgray">
                     Request photography services, packages, or bespoke coverage dates through your
                     client account.
                   </p>
                 </div>
 
-                <div className="border border-luxury-obsidian/10 bg-luxury-ivory p-6">
+                <div className="min-w-0 border border-luxury-obsidian/10 bg-luxury-ivory p-5 sm:p-6">
                   <CreditCard className="h-5 w-5 text-luxury-bronze" strokeWidth={1.6} />
                   <h3 className="mt-4 font-serif text-lg font-medium text-luxury-obsidian">
                     Bank Verification
                   </h3>
-                  <p className="mt-2 text-xs leading-relaxed text-luxury-warmgray">
+                  <p className="mt-2 break-words text-xs leading-relaxed text-luxury-warmgray">
                     Invoiced in {studio.currencyCode} with a {studio.depositPercentage}% deposit via
                     official studio bank transfer verified by Admin.
                   </p>
                 </div>
 
-                <div className="border border-luxury-obsidian/10 bg-luxury-ivory p-6">
+                <div className="min-w-0 border border-luxury-obsidian/10 bg-luxury-ivory p-5 sm:col-span-2 sm:p-6 lg:col-span-1">
                   <Lock className="h-5 w-5 text-luxury-bronze" strokeWidth={1.6} />
                   <h3 className="mt-4 font-serif text-lg font-medium text-luxury-obsidian">
                     Private Delivery
                   </h3>
-                  <p className="mt-2 text-xs leading-relaxed text-luxury-warmgray">
+                  <p className="mt-2 break-words text-xs leading-relaxed text-luxury-warmgray">
                     Protected proof galleries including {studio.includedRevisionRounds} curated
                     revision {studio.includedRevisionRounds === 1 ? 'round' : 'rounds'} upon
                     delivery.
@@ -162,12 +157,12 @@ export default function LandingContactFooter({
         </div>
       </section>
 
-      {/* 8. Premium Architectural Footer */}
+      {/* 8. Architectural Footer */}
       <footer className="border-t border-white/10 bg-luxury-obsidian text-luxury-warmgray">
-        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-          <div className="grid gap-10 md:grid-cols-12">
+        <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+          <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-12 lg:gap-10">
             {/* Brand Summary */}
-            <div className="md:col-span-5">
+            <div className="min-w-0 sm:col-span-2 lg:col-span-5">
               <BrandLogo to="/" variant="dark" subtitle={studio.studioName} />
               <p className="mt-5 max-w-sm text-sm leading-relaxed text-luxury-warmgray">
                 Bespoke wedding, couple, portrait, family, graduation, event, and studio
@@ -175,34 +170,34 @@ export default function LandingContactFooter({
               </p>
             </div>
 
-            {/* Navigation Links (Exact Order) */}
-            <div className="md:col-span-2">
+            {/* Navigation Links */}
+            <div className="lg:col-span-2">
               <h3 className="text-[11px] font-semibold uppercase tracking-[0.22em] text-luxury-gold">
                 Navigation
               </h3>
               <ul className="mt-4 space-y-2.5 text-sm">
                 <li>
-                  <a href="#hero" className="transition hover:text-white">
+                  <a href="#hero" className="inline-block py-0.5 transition hover:text-white">
                     Home
                   </a>
                 </li>
                 <li>
-                  <a href="#about" className="transition hover:text-white">
+                  <a href="#about" className="inline-block py-0.5 transition hover:text-white">
                     About
                   </a>
                 </li>
                 <li>
-                  <a href="#services" className="transition hover:text-white">
+                  <a href="#services" className="inline-block py-0.5 transition hover:text-white">
                     Services
                   </a>
                 </li>
                 <li>
-                  <a href="#portfolio" className="transition hover:text-white">
+                  <a href="#portfolio" className="inline-block py-0.5 transition hover:text-white">
                     Portfolio
                   </a>
                 </li>
                 <li>
-                  <a href="#contact" className="transition hover:text-white">
+                  <a href="#contact" className="inline-block py-0.5 transition hover:text-white">
                     Contact
                   </a>
                 </li>
@@ -210,22 +205,25 @@ export default function LandingContactFooter({
             </div>
 
             {/* Live Studio Services */}
-            <div className="md:col-span-3">
+            <div className="lg:col-span-3">
               <h3 className="text-[11px] font-semibold uppercase tracking-[0.22em] text-luxury-gold">
                 Services
               </h3>
               <ul className="mt-4 space-y-2.5 text-sm">
                 {services.length > 0 ? (
                   services.slice(0, 5).map((service) => (
-                    <li key={service.id}>
-                      <a href="#services" className="transition hover:text-white">
+                    <li key={service.id} className="min-w-0">
+                      <a
+                        href="#services"
+                        className="inline-block break-words py-0.5 transition hover:text-white"
+                      >
                         {service.name}
                       </a>
                     </li>
                   ))
                 ) : (
                   <li>
-                    <a href="#services" className="transition hover:text-white">
+                    <a href="#services" className="inline-block py-0.5 transition hover:text-white">
                       Photography Disciplines
                     </a>
                   </li>
@@ -234,20 +232,20 @@ export default function LandingContactFooter({
             </div>
 
             {/* Studio Access */}
-            <div className="md:col-span-2">
+            <div className="lg:col-span-2">
               <h3 className="text-[11px] font-semibold uppercase tracking-[0.22em] text-luxury-gold">
                 Studio Access
               </h3>
               <ul className="mt-4 space-y-2.5 text-sm">
                 <li>
-                  <Link to={bookNowPath} className="transition hover:text-white">
+                  <Link to={bookNowPath} className="inline-block py-0.5 transition hover:text-white">
                     Book Now
                   </Link>
                 </li>
                 <li>
                   <Link
                     to={user ? dashboardPath : '/login'}
-                    className="transition hover:text-white"
+                    className="inline-block py-0.5 transition hover:text-white"
                   >
                     {user
                       ? `${user.role.charAt(0) + user.role.slice(1).toLowerCase()} Workspace`
@@ -258,8 +256,8 @@ export default function LandingContactFooter({
             </div>
           </div>
 
-          <div className="mt-14 flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-8 text-xs">
-            <span className="text-white/55">
+          <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-white/10 pt-8 text-xs sm:flex-row sm:flex-wrap sm:items-center">
+            <span className="break-words text-white/55">
               © {new Date().getFullYear()} {studio.studioName}. All rights reserved.
             </span>
 
@@ -267,7 +265,7 @@ export default function LandingContactFooter({
               {health ? (
                 <>
                   <span
-                    className={`h-2 w-2 rounded-full ${
+                    className={`h-2 w-2 shrink-0 rounded-full ${
                       health.database === 'connected' ? 'bg-emerald-400' : 'bg-amber-400'
                     }`}
                   />
@@ -277,7 +275,7 @@ export default function LandingContactFooter({
                 </>
               ) : healthError ? (
                 <>
-                  <span className="h-2 w-2 rounded-full bg-rose-400" />
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-rose-400" />
                   <span>Studio API unreachable</span>
                 </>
               ) : (

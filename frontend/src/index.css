@@ -5,9 +5,11 @@
 @layer base {
   html {
     @apply h-full scroll-smooth;
+    overflow-x: clip;
   }
   body {
     @apply h-full bg-studio-canvas font-sans text-slate-900 antialiased;
+    overflow-x: clip;
   }
   #root {
     @apply h-full;
@@ -36,7 +38,34 @@
   }
 
   .landing-eyebrow {
-    @apply text-xs font-semibold uppercase tracking-[0.24em] text-luxury-bronze;
+    @apply text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-luxury-bronze;
+  }
+
+  .luxury-hero-title {
+    font-size: clamp(2.15rem, 5.4vw, 4.35rem);
+    line-height: 1.08;
+  }
+
+  .luxury-section-title {
+    font-size: clamp(1.75rem, 3.8vw, 3.1rem);
+    line-height: 1.15;
+  }
+
+  .luxury-lead {
+    font-size: clamp(0.95rem, 1.35vw, 1.125rem);
+    line-height: 1.7;
+  }
+
+  .luxury-section-pad {
+    padding-block: clamp(3.5rem, 6.5vw, 7rem);
+  }
+
+  .scrollbar-none {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
   }
 
   .luxury-btn-gold {
