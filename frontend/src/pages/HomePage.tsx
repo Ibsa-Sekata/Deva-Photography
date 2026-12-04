@@ -1,15 +1,10 @@
 import { useEffect, useState } from 'react';
 import LandingAbout from '../components/landing/LandingAbout';
 import LandingContactFooter from '../components/landing/LandingContactFooter';
-import LandingFaq from '../components/landing/LandingFaq';
 import LandingHero from '../components/landing/LandingHero';
-import LandingHighlights from '../components/landing/LandingHighlights';
 import LandingNavbar from '../components/landing/LandingNavbar';
-import LandingPackages from '../components/landing/LandingPackages';
 import LandingPortfolio from '../components/landing/LandingPortfolio';
-import LandingProcess from '../components/landing/LandingProcess';
 import LandingServices from '../components/landing/LandingServices';
-import LandingTestimonials from '../components/landing/LandingTestimonials';
 import { getRoleDashboardPath, useAuth } from '../context/AuthContext';
 import {
   fetchHealthStatus,
@@ -113,7 +108,7 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-luxury-obsidian text-luxury-obsidian">
-      {/* Section 1: Premium Navigation */}
+      {/* 1. Navigation */}
       <LandingNavbar
         studioName={landingData.studio.studioName}
         user={user}
@@ -122,13 +117,13 @@ export default function HomePage() {
       />
 
       <main>
-        {/* Section 2: Cinematic Hero */}
+        {/* 2. Cinematic Hero */}
         <LandingHero studioName={landingData.studio.studioName} bookNowPath={bookNowPath} />
 
-        {/* Section 3: Studio Highlights */}
-        <LandingHighlights metrics={landingData.metrics} />
+        {/* 3. About Deva Photography */}
+        <LandingAbout studio={landingData.studio} bookNowPath={bookNowPath} />
 
-        {/* Section 4: Photography Services */}
+        {/* 4. Photography Services */}
         <LandingServices
           studio={landingData.studio}
           services={landingData.services}
@@ -137,35 +132,10 @@ export default function HomePage() {
           bookNowPath={bookNowPath}
         />
 
-        {/* Section 5: Signature Portfolio */}
+        {/* 5. Creative Portfolio Gallery */}
         <LandingPortfolio bookNowPath={bookNowPath} />
 
-        {/* Section 6: About Deva Photography */}
-        <LandingAbout studio={landingData.studio} bookNowPath={bookNowPath} />
-
-        {/* Section 7: Photography Packages */}
-        <LandingPackages
-          studio={landingData.studio}
-          services={landingData.services}
-          loading={loadingLanding}
-          bookNowPath={bookNowPath}
-        />
-
-        {/* Section 8: How Booking Works */}
-        <LandingProcess studio={landingData.studio} bookNowPath={bookNowPath} />
-
-        {/* Section 9: Customer Testimonials */}
-        <LandingTestimonials
-          studio={landingData.studio}
-          testimonials={landingData.testimonials}
-          metrics={landingData.metrics}
-          loading={loadingLanding}
-        />
-
-        {/* Section 10: Frequently Asked Questions */}
-        <LandingFaq studio={landingData.studio} bookNowPath={bookNowPath} />
-
-        {/* Section 11 & 12: Contact Call-to-Action & Premium Footer */}
+        {/* 6. Final Booking Call-to-Action, 7. Contact & 8. Footer */}
         <LandingContactFooter
           studio={landingData.studio}
           services={landingData.services}

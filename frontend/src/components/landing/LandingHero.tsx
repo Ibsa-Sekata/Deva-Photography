@@ -55,8 +55,8 @@ export default function LandingHero({ studioName, bookNowPath }: LandingHeroProp
 
       {/* Minimal Scroll Indicator */}
       <a
-        href="#highlights"
-        aria-label="Scroll to studio highlights"
+        href="#about"
+        aria-label="Scroll to About Deva Photography"
         className="absolute bottom-7 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2 text-[10px] font-medium uppercase tracking-[0.28em] text-white/65 transition hover:text-luxury-gold focus:outline-none focus-visible:text-luxury-gold"
       >
         <span>Scroll</span>
