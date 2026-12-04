@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Check, Eye, EyeOff, Loader2, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { z } from 'zod';
@@ -40,7 +40,18 @@ type RegisterFormValues = z.infer<typeof registerFormSchema>;
 export default function RegisterPage() {
   const { register: registerCustomer } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
   const [showPassword, setShowPassword] = useState(false);
+
+  const rawRedirect =
+    searchParams.get('redirect') ??
+    (location.state as { from?: string } | null)?.from ??
+    '';
+  const safeCustomerRedirect =
+    rawRedirect.startsWith('/customer') && !rawRedirect.startsWith('//')
+      ? rawRedirect
+      : '';
 
   const {
     register,
@@ -86,7 +97,7 @@ export default function RegisterPage() {
       });
 
       toast.success(`Welcome to Deva Photography, ${user.fullName}!`);
-      navigate('/customer', { replace: true });
+      navigate(safeCustomerRedirect || '/customer', { replace: true });
     } catch (err) {
       toast.error(getApiErrorMessage(err, 'Registration failed.'));
     }
@@ -254,7 +265,14 @@ export default function RegisterPage() {
 
       <div className="mt-6 border-t border-slate-100 pt-5 text-center text-sm text-slate-600">
         Already have an account?{' '}
-        <Link to="/login" className="font-semibold text-brand-600 hover:text-brand-700">
+        <Link
+          to={
+            safeCustomerRedirect
+              ? `/login?redirect=${encodeURIComponent(safeCustomerRedirect)}`
+              : '/login'
+          }
+          className="font-semibold text-brand-600 hover:text-brand-700"
+        >
           Sign in
         </Link>
       </div>

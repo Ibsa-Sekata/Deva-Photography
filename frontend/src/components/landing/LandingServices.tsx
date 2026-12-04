@@ -1,6 +1,7 @@
-import { ArrowRight, Camera } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowRight, Camera, Check, Clock, Images, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import type { PublicStudioSummary, ServiceItem } from '../../types';
+import type { PublicStudioSummary, ServiceItem, User } from '../../types';
 import { formatLandingMoney, getServiceEditorialVisual } from './landingUtils';
 import RevealOnScroll from './RevealOnScroll';
 
@@ -9,7 +10,26 @@ interface LandingServicesProps {
   services: ServiceItem[];
   loading: boolean;
   error: boolean;
+  user: User | null;
+  dashboardPath: string;
   bookNowPath: string;
+}
+
+function getServiceBookingHref(
+  serviceId: string,
+  user: User | null,
+  dashboardPath: string
+): string {
+  if (!user) {
+    return `/register?redirect=${encodeURIComponent(`/customer/services?serviceId=${serviceId}`)}`;
+  }
+  if (user.mustChangePassword) {
+    return '/change-password';
+  }
+  if (user.role === 'CUSTOMER') {
+    return `/customer/services?serviceId=${serviceId}`;
+  }
+  return dashboardPath;
 }
 
 export default function LandingServices({
@@ -17,8 +37,21 @@ export default function LandingServices({
   services,
   loading,
   error,
+  user,
+  dashboardPath,
   bookNowPath,
 }: LandingServicesProps) {
+  const [activeService, setActiveService] = useState<ServiceItem | null>(null);
+
+  useEffect(() => {
+    if (!activeService) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActiveService(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeService]);
+
   return (
     <section
       id="services"
@@ -37,8 +70,8 @@ export default function LandingServices({
                 Photography Services
               </h2>
               <p className="luxury-lead mt-3 text-luxury-warmgray">
-                Discover our active studio disciplines. Select any service to continue into the
-                booking portal or request a tailored photography quotation.
+                From intimate celebrations and studio portraiture to commercial campaigns, explore
+                every active discipline available to commission with {studio.studioName}.
               </p>
             </div>
 
@@ -51,7 +84,7 @@ export default function LandingServices({
 
         {loading ? (
           <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:mt-12 lg:grid-cols-3 lg:gap-8">
-            {[1, 2, 3].map((item) => (
+            {[1, 2, 3, 4, 5, 6].map((item) => (
               <div
                 key={item}
                 className="overflow-hidden border border-luxury-obsidian/10 bg-luxury-ivory"
@@ -90,8 +123,14 @@ export default function LandingServices({
           <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:mt-12 lg:grid-cols-3 lg:gap-8">
             {services.map((service, index) => {
               const visual = getServiceEditorialVisual(service.name, index);
+              const serviceBookingHref = getServiceBookingHref(service.id, user, dashboardPath);
+              const hasPrice =
+                service.basePrice !== null &&
+                service.basePrice !== '' &&
+                Number(service.basePrice) > 0;
+
               return (
-                <RevealOnScroll key={service.id} delayMs={index * 70} className="min-w-0">
+                <RevealOnScroll key={service.id} delayMs={index * 55} className="min-w-0">
                   <article className="group flex h-full flex-col justify-between overflow-hidden border border-luxury-obsidian/10 bg-luxury-ivory transition duration-300 hover:border-luxury-gold">
                     <div className="min-w-0">
                       <div className="relative aspect-[4/5] overflow-hidden bg-luxury-obsidian/5 sm:aspect-[4/3]">
@@ -101,19 +140,27 @@ export default function LandingServices({
                           loading="lazy"
                           className={`h-full w-full object-cover ${visual.objectPosition} transition-transform duration-700 ease-out group-hover:scale-[1.05]`}
                         />
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-luxury-obsidian/35 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
                       </div>
 
                       <div className="p-5 sm:p-7">
                         <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <h3 className="min-w-0 break-words font-serif text-xl font-medium text-luxury-obsidian sm:text-2xl">
-                            {service.name}
-                          </h3>
-                          {service.basePrice && (
-                            <span className="shrink-0 text-xs font-semibold uppercase tracking-[0.12em] text-luxury-bronze">
-                              From {formatLandingMoney(service.basePrice, studio.currencyCode)}
+                          <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-luxury-bronze">
+                            {hasPrice
+                              ? `From ${formatLandingMoney(service.basePrice!, studio.currencyCode)}`
+                              : 'Request a quotation'}
+                          </span>
+
+                          {service.durationMinutes && (
+                            <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-luxury-warmgray">
+                              {service.durationMinutes} min base
                             </span>
                           )}
                         </div>
+
+                        <h3 className="mt-2.5 min-w-0 break-words font-serif text-xl font-medium text-luxury-obsidian sm:text-2xl">
+                          {service.name}
+                        </h3>
 
                         <p className="mt-3 break-words text-sm leading-relaxed text-luxury-warmgray">
                           {service.description ||
@@ -122,20 +169,22 @@ export default function LandingServices({
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-3 border-t border-luxury-obsidian/10 px-5 py-4 sm:px-7">
-                      <Link
-                        to={bookNowPath}
-                        className="inline-flex min-h-[36px] items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-luxury-obsidian transition group-hover:text-luxury-bronze focus:outline-none focus-visible:underline"
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-luxury-obsidian/10 px-5 py-4 sm:px-7">
+                      <button
+                        type="button"
+                        onClick={() => setActiveService(service)}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-luxury-obsidian transition hover:text-luxury-bronze focus:outline-none focus-visible:underline"
                       >
                         Explore Service
-                        <ArrowRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-1" />
-                      </Link>
+                        <ArrowRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-0.5" />
+                      </button>
 
-                      {service.durationMinutes && (
-                        <span className="shrink-0 text-[11px] font-medium uppercase tracking-[0.12em] text-luxury-warmgray">
-                          {service.durationMinutes} min base
-                        </span>
-                      )}
+                      <Link
+                        to={serviceBookingHref}
+                        className="inline-flex min-h-[40px] items-center justify-center rounded-sm bg-luxury-obsidian px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-white transition hover:bg-luxury-gold hover:text-luxury-obsidian focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold"
+                      >
+                        Book Now
+                      </Link>
                     </div>
                   </article>
                 </RevealOnScroll>
@@ -144,6 +193,131 @@ export default function LandingServices({
           </div>
         )}
       </div>
+
+      {/* Accessible Service Detail Preview Modal */}
+      {activeService && (() => {
+        const svcIndex = services.findIndex((s) => s.id === activeService.id);
+        const visual = getServiceEditorialVisual(activeService.name, Math.max(svcIndex, 0));
+        const hasPrice =
+          activeService.basePrice !== null &&
+          activeService.basePrice !== '' &&
+          Number(activeService.basePrice) > 0;
+        const bookingHref = getServiceBookingHref(activeService.id, user, dashboardPath);
+
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={activeService.name}
+            className="animate-filter-enter fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm sm:p-6"
+            onClick={() => setActiveService(null)}
+          >
+            <div
+              className="relative flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden border border-luxury-gold/30 bg-luxury-ivory text-luxury-obsidian shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => setActiveService(null)}
+                aria-label="Close service details"
+                className="absolute right-3 top-3 z-10 inline-flex h-10 w-10 items-center justify-center rounded-sm border border-white/25 bg-luxury-obsidian/80 text-white transition hover:border-luxury-gold hover:bg-luxury-gold hover:text-luxury-obsidian focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold sm:right-4 sm:top-4"
+              >
+                <X className="h-5 w-5" />
+              </button>
+
+              <div className="overflow-y-auto">
+                <div className="relative aspect-[16/9] max-h-[38dvh] w-full overflow-hidden bg-luxury-obsidian">
+                  <img
+                    src={visual.src}
+                    alt={`${activeService.name} — ${visual.alt}`}
+                    className={`h-full w-full object-cover ${visual.objectPosition}`}
+                  />
+                </div>
+
+                <div className="p-6 sm:p-8">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-luxury-bronze">
+                      {hasPrice
+                        ? `Starting from ${formatLandingMoney(activeService.basePrice!, studio.currencyCode)}`
+                        : 'Request a quotation'}
+                    </span>
+                    {activeService.durationMinutes && (
+                      <span className="inline-flex items-center gap-1.5 text-xs text-luxury-warmgray">
+                        <Clock className="h-3.5 w-3.5 text-luxury-bronze" />
+                        {activeService.durationMinutes} min base session
+                      </span>
+                    )}
+                  </div>
+
+                  <h3 className="mt-2 font-serif text-2xl font-medium text-luxury-obsidian sm:text-3xl">
+                    {activeService.name}
+                  </h3>
+
+                  <p className="mt-3 text-sm leading-relaxed text-luxury-warmgray sm:text-base">
+                    {activeService.description ||
+                      'Tailored editorial coverage, composed lighting direction, and curated private gallery delivery.'}
+                  </p>
+
+                  {activeService.packages.length > 0 ? (
+                    <div className="mt-6 border-t border-luxury-obsidian/10 pt-5">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-luxury-charcoal">
+                        Available Packages in Booking Portal
+                      </p>
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                        {activeService.packages.map((pkg) => (
+                          <div
+                            key={pkg.id}
+                            className="border border-luxury-obsidian/10 bg-luxury-cream/70 p-4"
+                          >
+                            <div className="flex items-baseline justify-between gap-2">
+                              <span className="font-serif text-base font-medium text-luxury-obsidian">
+                                {pkg.name}
+                              </span>
+                              <span className="text-xs font-semibold text-luxury-bronze">
+                                {formatLandingMoney(pkg.price, studio.currencyCode)}
+                              </span>
+                            </div>
+                            {pkg.includedPhotos !== null && (
+                              <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-luxury-warmgray">
+                                <Images className="h-3.5 w-3.5 text-luxury-bronze" />
+                                {pkg.includedPhotos} Edited Deliverables
+                              </p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-6 flex items-start gap-2.5 border border-luxury-obsidian/10 bg-luxury-cream/60 p-4 text-xs leading-relaxed text-luxury-warmgray">
+                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-luxury-bronze" />
+                      <span>
+                        Custom quotation service: submit your preferred date and brief in the client
+                        portal to receive an itemized studio quotation and digital contract.
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="mt-7 flex flex-col gap-3 border-t border-luxury-obsidian/10 pt-5 sm:flex-row sm:items-center sm:justify-between">
+                    <span className="text-xs text-luxury-warmgray">
+                      Confirmed commissions include {studio.includedRevisionRounds} gallery revision{' '}
+                      {studio.includedRevisionRounds === 1 ? 'round' : 'rounds'}.
+                    </span>
+
+                    <Link
+                      to={bookingHref}
+                      onClick={() => setActiveService(null)}
+                      className="luxury-btn-dark min-h-[46px]"
+                    >
+                      Book Now
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </section>
   );
 }

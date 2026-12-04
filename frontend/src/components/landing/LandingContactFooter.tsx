@@ -211,16 +211,28 @@ export default function LandingContactFooter({
               </h3>
               <ul className="mt-4 space-y-2.5 text-sm">
                 {services.length > 0 ? (
-                  services.slice(0, 5).map((service) => (
-                    <li key={service.id} className="min-w-0">
-                      <a
-                        href="#services"
-                        className="inline-block break-words py-0.5 transition hover:text-white"
-                      >
-                        {service.name}
-                      </a>
-                    </li>
-                  ))
+                  <>
+                    {services.slice(0, 5).map((service) => (
+                      <li key={service.id} className="min-w-0">
+                        <a
+                          href="#services"
+                          className="inline-block break-words py-0.5 transition hover:text-white"
+                        >
+                          {service.name}
+                        </a>
+                      </li>
+                    ))}
+                    {services.length > 5 && (
+                      <li>
+                        <a
+                          href="#services"
+                          className="inline-block py-0.5 text-xs font-semibold uppercase tracking-[0.14em] text-luxury-gold transition hover:text-white"
+                        >
+                          View all {services.length} services →
+                        </a>
+                      </li>
+                    )}
+                  </>
                 ) : (
                   <li>
                     <a href="#services" className="inline-block py-0.5 transition hover:text-white">

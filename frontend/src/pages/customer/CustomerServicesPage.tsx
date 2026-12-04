@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CalendarPlus, Camera, CheckCircle2, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import EmptyState from '../../components/common/EmptyState';
@@ -13,6 +13,7 @@ import type { ServiceItem, ServicePackage } from '../../types';
 
 export default function CustomerServicesPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -28,7 +29,17 @@ export default function CustomerServicesPage() {
 
   useEffect(() => {
     fetchPublicServices()
-      .then((list) => setServices(list))
+      .then((list) => {
+        setServices(list);
+        const requestedServiceId = searchParams.get('serviceId');
+        if (requestedServiceId) {
+          const matched = list.find((s) => s.id === requestedServiceId);
+          if (matched) {
+            openBookModal(matched);
+            setSearchParams({}, { replace: true });
+          }
+        }
+      })
       .catch((err) => toast.error(getApiErrorMessage(err)))
       .finally(() => setLoading(false));
   }, []);

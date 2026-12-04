@@ -129,6 +129,8 @@ export default function HomePage() {
           services={landingData.services}
           loading={loadingLanding}
           error={landingError}
+          user={user}
+          dashboardPath={dashboardPath}
           bookNowPath={bookNowPath}
         />
 

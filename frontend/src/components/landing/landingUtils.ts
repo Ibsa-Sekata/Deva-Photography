@@ -18,42 +18,57 @@ export interface ServiceVisual {
 const SERVICE_VISUAL_POOL: ServiceVisual[] = [
   {
     src: '/images/portfolio-wedding.jpg',
-    alt: 'Bride and groom framed in warm sunlight during a luxury wedding photography session',
+    alt: 'Bride and groom standing together beneath sunlit golden courtyard arches',
     objectPosition: 'object-[center_22%]',
   },
   {
     src: '/images/portfolio-nature-story.jpg',
-    alt: 'Couple walking hand in hand along a golden-hour highland ridge',
+    alt: 'Engaged couple walking hand in hand along a golden-hour highland ridge',
     objectPosition: 'object-[center_35%]',
   },
   {
+    src: '/images/portfolio-graduation.jpg',
+    alt: 'Graduate wearing academic gown and cap beside sunlit campus arches',
+    objectPosition: 'object-[center_18%]',
+  },
+  {
     src: '/images/portfolio-portrait.jpg',
-    alt: 'Individual studio portrait lit with sculpted champagne-gold lighting',
+    alt: 'Individual executive portrait illuminated with sculpted studio rim lighting',
     objectPosition: 'object-[center_18%]',
   },
   {
     src: '/images/portfolio-family.jpg',
-    alt: 'Family smiling warmly together outdoors in golden afternoon light',
+    alt: 'Smiling family together outdoors in golden afternoon meadow light',
     objectPosition: 'object-[center_24%]',
   },
   {
-    src: '/images/portfolio-graduation.jpg',
-    alt: 'University graduate portrait framed outside classical campus arches',
-    objectPosition: 'object-[center_18%]',
-  },
-  {
     src: '/images/portfolio-event.jpg',
-    alt: 'Evening reception celebration captured with ambient candlelight',
+    alt: 'Special evening celebration and gala reception under warm candlelight',
     objectPosition: 'object-center',
   },
   {
-    src: '/images/portfolio-atelier.jpg',
-    alt: 'Sunlit photography studio atelier prepared for bespoke sessions',
+    src: '/images/portfolio-studio-editorial.jpg',
+    alt: 'Commercial lifestyle brand shoot posed beside sunlit ivory studio arches',
+    objectPosition: 'object-[center_20%]',
+  },
+  {
+    src: '/images/service-product.jpg',
+    alt: 'Minimalist amber perfume and ceramic product vessels on travertine studio plinth',
     objectPosition: 'object-center',
+  },
+  {
+    src: '/images/hero-studio.jpg',
+    alt: 'Indoor photography studio lighting and backdrop portrait setup',
+    objectPosition: 'object-[center_28%]',
+  },
+  {
+    src: '/images/service-maternity.jpg',
+    alt: 'Expectant mother framed beside sunlit cream linen studio curtains',
+    objectPosition: 'object-[center_22%]',
   },
   {
     src: '/images/portfolio-creative.jpg',
-    alt: 'Creative fine-art photography framed in warm prism studio light',
+    alt: 'Creative editorial campaign lit with warm prism lighting',
     objectPosition: 'object-[center_20%]',
   },
 ];
@@ -63,26 +78,35 @@ export function getServiceEditorialVisual(serviceName: string, index: number): S
   if (normalized.includes('wedding') || normalized.includes('bridal')) {
     return SERVICE_VISUAL_POOL[0];
   }
-  if (normalized.includes('couple') || normalized.includes('engagement')) {
+  if (normalized.includes('engagement') || normalized.includes('couple')) {
     return SERVICE_VISUAL_POOL[1];
   }
-  if (normalized.includes('portrait') || normalized.includes('headshot')) {
+  if (normalized.includes('graduation') || normalized.includes('convocation')) {
     return SERVICE_VISUAL_POOL[2];
   }
-  if (normalized.includes('family') || normalized.includes('maternity') || normalized.includes('kids')) {
+  if (normalized.includes('portrait') || normalized.includes('headshot')) {
     return SERVICE_VISUAL_POOL[3];
   }
-  if (normalized.includes('graduation') || normalized.includes('convocation')) {
+  if (normalized.includes('family')) {
     return SERVICE_VISUAL_POOL[4];
   }
-  if (normalized.includes('event') || normalized.includes('gala') || normalized.includes('corporate')) {
+  if (normalized.includes('birthday') || normalized.includes('event') || normalized.includes('gala')) {
     return SERVICE_VISUAL_POOL[5];
   }
-  if (normalized.includes('studio') || normalized.includes('product')) {
+  if (normalized.includes('commercial shoot')) {
+    return SERVICE_VISUAL_POOL[10];
+  }
+  if (normalized.includes('commercial') || normalized.includes('brand') || normalized.includes('business')) {
     return SERVICE_VISUAL_POOL[6];
   }
-  if (normalized.includes('creative') || normalized.includes('editorial') || normalized.includes('art')) {
+  if (normalized.includes('product') || normalized.includes('catalog')) {
     return SERVICE_VISUAL_POOL[7];
+  }
+  if (normalized.includes('studio')) {
+    return SERVICE_VISUAL_POOL[8];
+  }
+  if (normalized.includes('maternity') || normalized.includes('newborn')) {
+    return SERVICE_VISUAL_POOL[9];
   }
   return SERVICE_VISUAL_POOL[index % SERVICE_VISUAL_POOL.length];
 }

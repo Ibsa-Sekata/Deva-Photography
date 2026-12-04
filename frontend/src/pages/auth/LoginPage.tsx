@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff, Loader2, LogIn } from 'lucide-react';
 import { toast } from 'sonner';
 import { z } from 'zod';
@@ -19,7 +19,16 @@ type LoginFormValues = z.infer<typeof loginFormSchema>;
 export default function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
   const [showPassword, setShowPassword] = useState(false);
+
+  const rawFrom =
+    (location.state as { from?: string } | null)?.from ??
+    searchParams.get('redirect') ??
+    '';
+  const safeRedirect =
+    rawFrom.startsWith('/') && !rawFrom.startsWith('//') ? rawFrom : '';
 
   const {
     register,
@@ -48,7 +57,12 @@ export default function LoginPage() {
       }
 
       toast.success(`Welcome back, ${user.fullName}!`);
-      navigate(getRoleDashboardPath(user.role), { replace: true });
+      const rolePrefix = `/${user.role.toLowerCase()}`;
+      if (safeRedirect && safeRedirect.startsWith(rolePrefix)) {
+        navigate(safeRedirect, { replace: true });
+      } else {
+        navigate(getRoleDashboardPath(user.role), { replace: true });
+      }
     } catch (err) {
       toast.error(getApiErrorMessage(err, 'Invalid email or password.'));
     }
@@ -131,7 +145,14 @@ export default function LoginPage() {
 
       <div className="mt-6 border-t border-slate-100 pt-5 text-center text-sm text-slate-600">
         New customer?{' '}
-        <Link to="/register" className="font-semibold text-brand-600 hover:text-brand-700">
+        <Link
+          to={
+            safeRedirect && safeRedirect.startsWith('/customer')
+              ? `/register?redirect=${encodeURIComponent(safeRedirect)}`
+              : '/register'
+          }
+          className="font-semibold text-brand-600 hover:text-brand-700"
+        >
           Create a customer account
         </Link>
       </div>
