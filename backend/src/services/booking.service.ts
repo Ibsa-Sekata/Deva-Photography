@@ -11,7 +11,12 @@ import {
   ListBookingsQuery,
 } from '../validators/booking.validator';
 import { recordAuditLog } from './audit.service';
-import { createNotification, requireCustomerProfileId } from './domainHelpers';
+import {
+  notifyActiveAdmins,
+  notifyActiveJobPhotographer,
+  requireCustomerProfileId,
+  safeDispatchNotifications,
+} from './domainHelpers';
 
 const ALLOWED_BOOKING_TRANSITIONS: Record<BookingStatus, BookingStatus[]> = {
   DRAFT: [BookingStatus.PENDING_APPROVAL, BookingStatus.CANCELLED],
@@ -192,6 +197,28 @@ export async function createCustomerBooking(input: {
     return booking;
   });
 
+  if (created.status === BookingStatus.PENDING_APPROVAL) {
+    await safeDispatchNotifications([
+      {
+        userId: input.userId,
+        title: `Booking ${created.bookingNumber} Submitted`,
+        message: `Your photography booking request for ${created.service.name} has been submitted for Admin review.`,
+        type: 'BOOKING',
+        relatedEntityType: 'bookings',
+        relatedEntityId: created.id,
+        eventKey: `BOOKING_SUBMITTED:${created.id}:${created.updatedAt.getTime()}`,
+      },
+    ]);
+    await notifyActiveAdmins({
+      title: `New Booking Request ${created.bookingNumber}`,
+      message: `${created.customer.user.fullName} submitted a ${created.bookingType} booking request for ${created.service.name}.`,
+      type: 'BOOKING',
+      relatedEntityType: 'bookings',
+      relatedEntityId: created.id,
+      eventKey: `ADMIN_BOOKING_SUBMITTED:${created.id}:${created.updatedAt.getTime()}`,
+    });
+  }
+
   return serializeData(created);
 }
 
@@ -281,6 +308,26 @@ export async function submitCustomerBooking(input: {
     return saved;
   });
 
+  await safeDispatchNotifications([
+    {
+      userId: input.userId,
+      title: `Booking ${updated.bookingNumber} Submitted`,
+      message: `Your booking request for ${updated.service.name} has been submitted for Admin review.`,
+      type: 'BOOKING',
+      relatedEntityType: 'bookings',
+      relatedEntityId: updated.id,
+      eventKey: `BOOKING_SUBMITTED:${updated.id}:${updated.updatedAt.getTime()}`,
+    },
+  ]);
+  await notifyActiveAdmins({
+    title: `New Booking Request ${updated.bookingNumber}`,
+    message: `${updated.customer.user.fullName} submitted booking ${updated.bookingNumber} (${updated.service.name}) for review.`,
+    type: 'BOOKING',
+    relatedEntityType: 'bookings',
+    relatedEntityId: updated.id,
+    eventKey: `ADMIN_BOOKING_SUBMITTED:${updated.id}:${updated.updatedAt.getTime()}`,
+  });
+
   return serializeData(updated);
 }
 
@@ -337,6 +384,27 @@ export async function cancelCustomerBooking(input: {
 
     return saved;
   });
+
+  await notifyActiveAdmins({
+    title: `Booking ${updated.bookingNumber} Cancelled`,
+    message: `Customer cancelled booking ${updated.bookingNumber}.`,
+    type: 'BOOKING',
+    relatedEntityType: 'bookings',
+    relatedEntityId: updated.id,
+    eventKey: `ADMIN_BOOKING_CANCELLED:${updated.id}:${updated.updatedAt.getTime()}`,
+  });
+
+  if (updated.photographyJob) {
+    await notifyActiveJobPhotographer({
+      jobId: updated.photographyJob.id,
+      title: `Booking ${updated.bookingNumber} Cancelled`,
+      message: `The customer cancelled booking ${updated.bookingNumber}.`,
+      type: 'BOOKING',
+      relatedEntityType: 'photography_jobs',
+      relatedEntityId: updated.photographyJob.id,
+      eventKey: `PHOTO_BOOKING_CANCELLED:${updated.id}:${updated.updatedAt.getTime()}`,
+    });
+  }
 
   return serializeData(updated);
 }
@@ -435,20 +503,31 @@ export async function decideBookingByAdmin(input: {
       tx,
     });
 
-    await createNotification({
-      userId: booking.customer.userId,
-      title: `Booking ${booking.bookingNumber} Update`,
-      message: `Your booking status is now ${saved.status}.`,
-      type: 'BOOKING',
-      relatedEntityType: 'bookings',
-      relatedEntityId: booking.id,
-      tx,
-    });
-
-    return saved;
+    return { saved, customerUserId: booking.customer.userId };
   });
 
-  return serializeData(updated);
+  const decisionMessages: Record<string, string> = {
+    APPROVED: `Great news! Your booking ${updated.saved.bookingNumber} has been approved.`,
+    AWAITING_QUOTATION: `Your custom booking ${updated.saved.bookingNumber} is approved for quotation preparation.`,
+    CHANGES_REQUESTED: `Studio Admin requested updates for booking ${updated.saved.bookingNumber}${input.data.notes ? `: ${input.data.notes}` : '.'}`,
+    REJECTED: `Your booking ${updated.saved.bookingNumber} could not be accepted${updated.saved.rejectionReason ? `: ${updated.saved.rejectionReason}` : '.'}`,
+  };
+
+  await safeDispatchNotifications([
+    {
+      userId: updated.customerUserId,
+      title: `Booking ${updated.saved.bookingNumber} Update`,
+      message:
+        decisionMessages[updated.saved.status] ??
+        `Your booking status is now ${updated.saved.status}.`,
+      type: 'BOOKING',
+      relatedEntityType: 'bookings',
+      relatedEntityId: updated.saved.id,
+      eventKey: `BOOKING_DECISION:${updated.saved.id}:${updated.saved.status}:${updated.saved.updatedAt.getTime()}`,
+    },
+  ]);
+
+  return serializeData(updated.saved);
 }
 
 export async function confirmBookingByAdmin(input: {
@@ -550,20 +629,34 @@ export async function confirmBookingByAdmin(input: {
       tx,
     });
 
-    await createNotification({
-      userId: booking.customer.userId,
-      title: `Booking ${booking.bookingNumber} Confirmed`,
+    return { saved, customerUserId: booking.customer.userId };
+  });
+
+  await safeDispatchNotifications([
+    {
+      userId: updated.customerUserId,
+      title: `Booking ${updated.saved.bookingNumber} Confirmed`,
       message: 'Your photography booking is now confirmed.',
       type: 'BOOKING',
       relatedEntityType: 'bookings',
-      relatedEntityId: booking.id,
-      tx,
+      relatedEntityId: updated.saved.id,
+      eventKey: `BOOKING_CONFIRMED:${updated.saved.id}`,
+    },
+  ]);
+
+  if (updated.saved.photographyJob) {
+    await notifyActiveJobPhotographer({
+      jobId: updated.saved.photographyJob.id,
+      title: `Booking ${updated.saved.bookingNumber} Confirmed`,
+      message: `Booking ${updated.saved.bookingNumber} for your assigned shoot is confirmed.`,
+      type: 'BOOKING',
+      relatedEntityType: 'photography_jobs',
+      relatedEntityId: updated.saved.photographyJob.id,
+      eventKey: `PHOTO_BOOKING_CONFIRMED:${updated.saved.id}`,
     });
+  }
 
-    return saved;
-  });
-
-  return serializeData(updated);
+  return serializeData(updated.saved);
 }
 
 export async function updateBookingStatusByAdmin(input: {
@@ -602,6 +695,18 @@ export async function updateBookingStatusByAdmin(input: {
 
     return saved;
   });
+
+  if (updated.photographyJob) {
+    await notifyActiveJobPhotographer({
+      jobId: updated.photographyJob.id,
+      title: `Booking ${updated.bookingNumber} Schedule Update`,
+      message: `Booking ${updated.bookingNumber} status changed to ${updated.status}.${input.data.notes ? ` Note: ${input.data.notes}` : ''}`,
+      type: 'BOOKING',
+      relatedEntityType: 'photography_jobs',
+      relatedEntityId: updated.photographyJob.id,
+      eventKey: `PHOTO_BOOKING_STATUS:${updated.id}:${updated.status}:${updated.updatedAt.getTime()}`,
+    });
+  }
 
   return serializeData(updated);
 }

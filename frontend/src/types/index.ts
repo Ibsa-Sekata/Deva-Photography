@@ -318,3 +318,71 @@ export interface BookingSummary {
   invoices?: InvoiceSummary[];
   photographyJob?: PhotographyJobSummary | null;
 }
+
+export interface FeedbackItem {
+  id: string;
+  bookingId: string;
+  customerId: string;
+  rating: number;
+  comment: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  adminResponse: string | null;
+  respondedAt: string | null;
+  isHidden: boolean;
+  moderationReason: string | null;
+  moderatedBy: string | null;
+  moderatedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  canEdit?: boolean;
+  booking?: {
+    id: string;
+    bookingNumber: string;
+    requestedDate: string;
+    location: string | null;
+    service?: { id: string; name: string };
+    package?: { id: string; name: string } | null;
+  };
+  customer?: {
+    id: string;
+    user?: { id: string; fullName: string; email: string; phone: string | null };
+  };
+  reviewedByUser?: { id: string; fullName: string } | null;
+  moderatedByUser?: { id: string; fullName: string } | null;
+}
+
+export interface EligibleFeedbackBooking {
+  id: string;
+  bookingNumber: string;
+  requestedDate: string;
+  location: string | null;
+  status: string;
+  service: { id: string; name: string };
+  package: { id: string; name: string } | null;
+  hasFeedback: boolean;
+  feedback: FeedbackItem | null;
+}
+
+export interface FeedbackStats {
+  totalCount: number;
+  visibleCount: number;
+  reviewedCount: number;
+  pendingReviewCount: number;
+  hiddenCount: number;
+  averageRating: number | null;
+  ratingBreakdown: Record<number, number>;
+}
+
+export interface NotificationItem {
+  id: string;
+  userId: string;
+  title: string;
+  message: string;
+  type: string;
+  relatedEntityType: string | null;
+  relatedEntityId: string | null;
+  eventKey: string | null;
+  readAt: string | null;
+  createdAt: string;
+}

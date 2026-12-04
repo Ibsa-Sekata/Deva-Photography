@@ -25,9 +25,11 @@ import {
 } from '../validators/jobGallery.validator';
 import { recordAuditLog } from './audit.service';
 import {
-  createNotification,
+  notifyActiveAdmins,
+  notifyActiveJobPhotographer,
   requireCustomerProfileId,
   requirePhotographerProfileId,
+  safeDispatchNotifications,
 } from './domainHelpers';
 
 const ACTIVE_ASSIGNMENT_STATUSES: AssignmentStatus[] = [
@@ -174,6 +176,23 @@ export async function createJobForBooking(input: {
     return job;
   });
 
+  const activeAssignee = created.assignments.find((a) =>
+    ACTIVE_ASSIGNMENT_STATUSES.includes(a.assignmentStatus)
+  );
+  if (activeAssignee?.photographer?.user?.id) {
+    await safeDispatchNotifications([
+      {
+        userId: activeAssignee.photographer.user.id,
+        title: `New Job Assignment: ${created.jobNumber}`,
+        message: `You have been assigned to photography job ${created.jobNumber} (${created.booking.service.name}).`,
+        type: 'JOB',
+        relatedEntityType: 'photography_jobs',
+        relatedEntityId: created.id,
+        eventKey: `PHOTO_JOB_ASSIGNED:${created.id}:${activeAssignee.photographer.user.id}:${activeAssignee.assignedAt.getTime()}`,
+      },
+    ]);
+  }
+
   return serializeData(created);
 }
 
@@ -183,10 +202,16 @@ export async function assignPhotographerToJob(input: {
   data: AssignPhotographerInput;
   ipAddress?: string;
 }) {
-  const assignment = await prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const job = await tx.photographyJob.findUnique({
       where: { id: input.jobId },
-      include: { assignments: true },
+      include: {
+        assignments: {
+          include: {
+            photographer: { select: { userId: true } },
+          },
+        },
+      },
     });
     if (!job) {
       throw AppError.notFound('Photography job not found.', 'JOB_NOT_FOUND');
@@ -210,6 +235,7 @@ export async function assignPhotographerToJob(input: {
     const existingActive = job.assignments.find((a) =>
       ACTIVE_ASSIGNMENT_STATUSES.includes(a.assignmentStatus)
     );
+    let previousPhotographerUserId: bigint | null = null;
 
     if (
       existingActive &&
@@ -221,6 +247,8 @@ export async function assignPhotographerToJob(input: {
           'ACTIVE_ASSIGNMENT_EXISTS'
         );
       }
+
+      previousPhotographerUserId = existingActive.photographer.userId;
 
       await tx.jobAssignment.update({
         where: { id: existingActive.id },
@@ -282,20 +310,44 @@ export async function assignPhotographerToJob(input: {
       tx,
     });
 
-    await createNotification({
-      userId: photographer.user.id,
-      title: `New Job Assignment: ${job.jobNumber}`,
-      message: `You have been assigned to photography job ${job.jobNumber}.`,
-      type: 'JOB',
-      relatedEntityType: 'photography_jobs',
-      relatedEntityId: job.id,
-      tx,
-    });
-
-    return saved;
+    return {
+      saved,
+      jobId: job.id,
+      jobNumber: job.jobNumber,
+      newPhotographerUserId: photographer.user.id,
+      previousPhotographerUserId,
+    };
   });
 
-  return serializeData(assignment);
+  const toSend = [
+    {
+      userId: result.newPhotographerUserId,
+      title: result.previousPhotographerUserId
+        ? `Job Assignment Changed: ${result.jobNumber}`
+        : `New Job Assignment: ${result.jobNumber}`,
+      message: `You have been assigned to photography job ${result.jobNumber}.`,
+      type: 'JOB',
+      relatedEntityType: 'photography_jobs',
+      relatedEntityId: result.jobId,
+      eventKey: `PHOTO_JOB_ASSIGNED:${result.jobId}:${result.newPhotographerUserId}:${result.saved.assignedAt.getTime()}`,
+    },
+  ];
+
+  if (result.previousPhotographerUserId) {
+    toSend.push({
+      userId: result.previousPhotographerUserId,
+      title: `Job Reassigned: ${result.jobNumber}`,
+      message: `Your assignment on photography job ${result.jobNumber} has been reassigned to another photographer.`,
+      type: 'JOB',
+      relatedEntityType: 'photography_jobs',
+      relatedEntityId: result.jobId,
+      eventKey: `PHOTO_JOB_REASSIGNED:${result.jobId}:${result.previousPhotographerUserId}:${result.saved.assignedAt.getTime()}`,
+    });
+  }
+
+  await safeDispatchNotifications(toSend);
+
+  return serializeData(result.saved);
 }
 
 export async function listAdminJobs() {
@@ -449,6 +501,27 @@ export async function updateJobProgressByPhotographer(input: {
 
     return job;
   });
+
+  const progressLabels: Partial<Record<JobStatus, string>> = {
+    IN_PROGRESS: 'Your photography session is now in progress.',
+    EDITING: 'Your photos are currently in post-production editing.',
+    CUSTOMER_REVIEW: 'Your photography job is ready for your review.',
+    COMPLETED: 'Your photography job production has been completed.',
+  };
+
+  if (updated.booking?.customer?.user?.id && progressLabels[updated.status]) {
+    await safeDispatchNotifications([
+      {
+        userId: updated.booking.customer.user.id,
+        title: `Shoot Progress: ${updated.booking.bookingNumber}`,
+        message: progressLabels[updated.status]!,
+        type: 'JOB',
+        relatedEntityType: 'photography_jobs',
+        relatedEntityId: updated.id,
+        eventKey: `JOB_PROGRESS_CUSTOMER:${updated.id}:${updated.status}:${updated.updatedAt.getTime()}`,
+      },
+    ]);
+  }
 
   return serializeData(updated);
 }
@@ -677,31 +750,38 @@ export async function publishJobGalleryByAdmin(input: {
       tx,
     });
 
-    await createNotification({
-      userId: job.booking.customer.userId,
+    const updatedGallery = await tx.gallery.findUnique({
+      where: { id: gallery.id },
+      include: {
+        photoAssets: { where: { isPublished: true }, orderBy: { uploadedAt: 'asc' } },
+      },
+    });
+
+    return {
+      gallery: updatedGallery!,
+      customerUserId: job.booking.customer.userId,
+    };
+  });
+
+  await safeDispatchNotifications([
+    {
+      userId: result.customerUserId,
       title:
         input.data.mode === 'PREVIEW'
-          ? `Preview Gallery Ready: ${gallery.title}`
-          : `Final Gallery Published: ${gallery.title}`,
+          ? `Preview Gallery Ready: ${result.gallery.title}`
+          : `Final Gallery Published: ${result.gallery.title}`,
       message:
         input.data.mode === 'PREVIEW'
           ? 'Your preview photos are ready for selection and review.'
           : 'Your final edited photographs are now published for download.',
       type: 'GALLERY',
       relatedEntityType: 'galleries',
-      relatedEntityId: gallery.id,
-      tx,
-    });
+      relatedEntityId: result.gallery.id,
+      eventKey: `GALLERY_PUBLISHED:${result.gallery.id}:${input.data.mode}:${result.gallery.updatedAt.getTime()}`,
+    },
+  ]);
 
-    return tx.gallery.findUnique({
-      where: { id: gallery.id },
-      include: {
-        photoAssets: { where: { isPublished: true }, orderBy: { uploadedAt: 'asc' } },
-      },
-    });
-  });
-
-  return serializeData(result);
+  return serializeData(result.gallery);
 }
 
 export async function listCustomerGalleries(userId: bigint) {
@@ -799,6 +879,17 @@ export async function addPhotoSelection(input: {
     },
   });
 
+  if (input.selectionType === SelectionType.FINAL_APPROVAL) {
+    await notifyActiveAdmins({
+      title: `Customer Final Photo Approval`,
+      message: `Customer approved final photo ${asset.originalFilename} for booking ${asset.job.booking.bookingNumber}.`,
+      type: 'GALLERY',
+      relatedEntityType: 'galleries',
+      relatedEntityId: asset.galleryId ?? asset.jobId,
+      eventKey: `ADMIN_FINAL_APPROVAL:${asset.id}:${customerId}`,
+    });
+  }
+
   return serializeData(selection);
 }
 
@@ -891,10 +982,36 @@ export async function createRevisionRequest(input: {
       tx,
     });
 
-    return revision;
+    return {
+      revision,
+      jobId: asset.jobId,
+      jobNumber: asset.job.jobNumber,
+      galleryId: asset.galleryId,
+      bookingNumber: asset.job.booking.bookingNumber,
+      filename: asset.originalFilename,
+    };
   });
 
-  return serializeData(created);
+  await notifyActiveAdmins({
+    title: `Revision Request Submitted`,
+    message: `Customer requested revision round ${created.revision.roundNumber} on ${created.filename} (Booking ${created.bookingNumber}).`,
+    type: 'REVISION',
+    relatedEntityType: 'galleries',
+    relatedEntityId: created.galleryId ?? created.jobId,
+    eventKey: `ADMIN_REVISION_CREATED:${created.revision.id}`,
+  });
+
+  await notifyActiveJobPhotographer({
+    jobId: created.jobId,
+    title: `Customer Revision Request: ${created.jobNumber}`,
+    message: `Round ${created.revision.roundNumber} revision requested on ${created.filename} for job ${created.jobNumber}.`,
+    type: 'REVISION',
+    relatedEntityType: 'photography_jobs',
+    relatedEntityId: created.jobId,
+    eventKey: `PHOTO_REVISION_CREATED:${created.revision.id}`,
+  });
+
+  return serializeData(created.revision);
 }
 
 export async function updateRevisionStatus(input: {
@@ -906,7 +1023,10 @@ export async function updateRevisionStatus(input: {
 }) {
   const revision = await prisma.revisionRequest.findUnique({
     where: { id: input.revisionId },
-    include: { photoAsset: true },
+    include: {
+      photoAsset: { select: { jobId: true, galleryId: true, originalFilename: true } },
+      customer: { select: { userId: true } },
+    },
   });
   if (!revision) {
     throw AppError.notFound('Revision request not found.', 'REVISION_NOT_FOUND');
@@ -948,6 +1068,18 @@ export async function updateRevisionStatus(input: {
 
     return saved;
   });
+
+  await safeDispatchNotifications([
+    {
+      userId: revision.customer.userId,
+      title: `Revision Request ${updated.status}`,
+      message: `Your revision request for ${revision.photoAsset.originalFilename} is now ${updated.status}.`,
+      type: 'GALLERY',
+      relatedEntityType: 'galleries',
+      relatedEntityId: revision.photoAsset.galleryId ?? revision.photoAsset.jobId,
+      eventKey: `REVISION_UPDATED:${updated.id}:${updated.status}:${Date.now()}`,
+    },
+  ]);
 
   return serializeData(updated);
 }

@@ -19,7 +19,11 @@ import {
   VerifyPaymentInput,
 } from '../validators/billingPayment.validator';
 import { recordAuditLog } from './audit.service';
-import { createNotification, requireCustomerProfileId } from './domainHelpers';
+import {
+  notifyActiveAdmins,
+  requireCustomerProfileId,
+  safeDispatchNotifications,
+} from './domainHelpers';
 
 const invoiceInclude = {
   booking: {
@@ -146,22 +150,27 @@ export async function createInvoiceForBooking(input: {
       tx,
     });
 
-    if (input.data.issueImmediately) {
-      await createNotification({
-        userId: booking.customer.userId,
-        title: `Invoice ${invoice.invoiceNumber} Issued`,
-        message: `Invoice ${invoice.invoiceNumber} for ${invoice.totalAmount.toFixed(2)} ${invoice.currencyCode} is ready for bank transfer payment.`,
-        type: 'PAYMENT',
-        relatedEntityType: 'invoices',
-        relatedEntityId: invoice.id,
-        tx,
-      });
-    }
-
-    return invoice;
+    return {
+      invoice,
+      customerUserId: booking.customer.userId,
+    };
   });
 
-  return serializeData(created);
+  if (input.data.issueImmediately) {
+    await safeDispatchNotifications([
+      {
+        userId: created.customerUserId,
+        title: `Invoice ${created.invoice.invoiceNumber} Issued`,
+        message: `Invoice ${created.invoice.invoiceNumber} for ${created.invoice.totalAmount.toFixed(2)} ${created.invoice.currencyCode} is ready for bank transfer payment.`,
+        type: 'PAYMENT',
+        relatedEntityType: 'invoices',
+        relatedEntityId: created.invoice.id,
+        eventKey: `INVOICE_ISSUED:${created.invoice.id}`,
+      },
+    ]);
+  }
+
+  return serializeData(created.invoice);
 }
 
 export async function listCustomerInvoices(userId: bigint, query: ListInvoicesQuery) {
@@ -386,6 +395,28 @@ export async function submitPaymentClaim(input: {
       return payment;
     });
 
+    if (created.status === PaymentStatus.UNDER_VERIFICATION) {
+      await safeDispatchNotifications([
+        {
+          userId: input.userId,
+          title: `Payment Receipt Submitted`,
+          message: `Your receipt for invoice ${invoice.invoiceNumber} (${claimedAmount.toFixed(2)} ${invoice.currencyCode}) is awaiting Admin verification.`,
+          type: 'PAYMENT',
+          relatedEntityType: 'payments',
+          relatedEntityId: created.id,
+          eventKey: `PAYMENT_SUBMITTED:${created.id}:1`,
+        },
+      ]);
+      await notifyActiveAdmins({
+        title: `Receipt Awaiting Verification`,
+        message: `A bank-transfer receipt (${claimedAmount.toFixed(2)} ${invoice.currencyCode}) for invoice ${invoice.invoiceNumber} is awaiting manual verification.`,
+        type: 'PAYMENT',
+        relatedEntityType: 'payments',
+        relatedEntityId: created.id,
+        eventKey: `ADMIN_PAYMENT_AWAITING:${created.id}:1`,
+      });
+    }
+
     return serializeData({
       payment: created,
       duplicateReceiptWarning: duplicateReceiptDetected,
@@ -411,6 +442,7 @@ export async function uploadPaymentReceipt(input: {
   const customerId = await requireCustomerProfileId(input.userId);
   const payment = await prisma.payment.findUnique({
     where: { id: input.paymentId },
+    include: { invoice: { select: { invoiceNumber: true } } },
   });
 
   if (!payment) {
@@ -491,6 +523,27 @@ export async function uploadPaymentReceipt(input: {
       });
 
       return savedPayment;
+    });
+
+    const receiptVersion = updated.receipts.length;
+    await safeDispatchNotifications([
+      {
+        userId: input.userId,
+        title: `Payment Receipt Submitted`,
+        message: `Your updated transfer receipt for invoice ${payment.invoice.invoiceNumber} is awaiting Admin verification.`,
+        type: 'PAYMENT',
+        relatedEntityType: 'payments',
+        relatedEntityId: updated.id,
+        eventKey: `PAYMENT_SUBMITTED:${updated.id}:${receiptVersion}`,
+      },
+    ]);
+    await notifyActiveAdmins({
+      title: `Updated Receipt Awaiting Verification`,
+      message: `A resubmitted bank-transfer receipt for invoice ${payment.invoice.invoiceNumber} is awaiting manual verification.`,
+      type: 'PAYMENT',
+      relatedEntityType: 'payments',
+      relatedEntityId: updated.id,
+      eventKey: `ADMIN_PAYMENT_AWAITING:${updated.id}:${receiptVersion}`,
     });
 
     return serializeData({
@@ -700,26 +753,33 @@ export async function verifyPaymentByAdmin(input: {
       tx,
     });
 
-    await createNotification({
-      userId: payment.customer.userId,
-      title: `Payment ${nextPaymentStatus}`,
-      message:
-        input.data.decision === VerificationDecision.APPROVED
-          ? `Your bank transfer of ${lockedPayment.amount.toFixed(2)} ${lockedPayment.currencyCode} has been verified and applied to invoice ${lockedPayment.invoice.invoiceNumber}.`
-          : `Your payment submission for invoice ${lockedPayment.invoice.invoiceNumber} status is ${nextPaymentStatus}: ${input.data.notes ?? ''}`,
-      type: 'PAYMENT',
-      relatedEntityType: 'payments',
-      relatedEntityId: lockedPayment.id,
-      tx,
-    });
-
     return {
       payment: updatedPayment,
       invoice: updatedInvoice,
+      customerUserId: payment.customer.userId,
+      invoiceNumber: lockedPayment.invoice.invoiceNumber,
     };
   });
 
-  return serializeData(result);
+  await safeDispatchNotifications([
+    {
+      userId: result.customerUserId,
+      title: `Payment ${result.payment.status}`,
+      message:
+        input.data.decision === VerificationDecision.APPROVED
+          ? `Your bank transfer of ${result.payment.amount.toFixed(2)} ${result.payment.currencyCode} has been verified and applied to invoice ${result.invoiceNumber}.`
+          : `Your payment submission for invoice ${result.invoiceNumber} status is ${result.payment.status}${input.data.notes ? `: ${input.data.notes}` : '.'}`,
+      type: 'PAYMENT',
+      relatedEntityType: 'payments',
+      relatedEntityId: result.payment.id,
+      eventKey: `PAYMENT_VERIFIED:${result.payment.id}:${result.payment.status}:${result.payment.updatedAt.getTime()}`,
+    },
+  ]);
+
+  return serializeData({
+    payment: result.payment,
+    invoice: result.invoice,
+  });
 }
 
 export async function getAuthorizedReceiptForDownload(input: {

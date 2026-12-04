@@ -10,9 +10,11 @@ import {
   Loader2,
   Receipt,
   Settings,
+  Star,
   Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import StarRating from '../../components/common/StarRating';
 import StatCard from '../../components/common/StatCard';
 import StatusBadge from '../../components/common/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
@@ -21,6 +23,7 @@ import { getApiErrorMessage } from '../../services/api';
 import { fetchAdminOverviewData } from '../../services/dashboard.service';
 import type {
   BookingSummary,
+  FeedbackStats,
   PaymentSummary,
   PhotographyJobSummary,
   ServiceItem,
@@ -38,6 +41,7 @@ interface AdminOverviewState {
   jobs: PhotographyJobSummary[];
   settings: StudioSettings | null;
   bankAccounts: StudioBankAccount[];
+  feedbackStats: FeedbackStats | null;
 }
 
 export default function AdminDashboardPage() {
@@ -271,6 +275,71 @@ export default function AdminDashboardPage() {
                   )}
                 </div>
               </div>
+            </section>
+
+            {/* Customer Feedback Live Summary */}
+            <section className="studio-card p-6">
+              <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
+                <div className="flex items-center gap-2.5">
+                  <Star className="h-5 w-5 text-amber-500" />
+                  <div>
+                    <h2 className="font-serif text-lg font-bold text-studio-navy">
+                      Customer Feedback Summary
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Live ratings and review metrics from PostgreSQL
+                    </p>
+                  </div>
+                </div>
+                <Link to="/admin/feedback" className="studio-btn-outline text-xs">
+                  Manage Feedback
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+
+              {data?.feedbackStats && data.feedbackStats.totalCount > 0 ? (
+                <div className="grid gap-4 sm:grid-cols-4">
+                  <div className="rounded-xl bg-slate-50 p-4 space-y-1">
+                    <p className="text-xs text-slate-500">Average Visible Rating</p>
+                    <div className="flex items-center gap-2">
+                      <span className="font-serif text-2xl font-bold text-studio-navy">
+                        {data.feedbackStats.averageRating !== null
+                          ? data.feedbackStats.averageRating.toFixed(2)
+                          : '—'}
+                      </span>
+                      {data.feedbackStats.averageRating !== null && (
+                        <StarRating
+                          value={Math.round(data.feedbackStats.averageRating)}
+                          readOnly
+                          size="sm"
+                        />
+                      )}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-4">
+                    <p className="text-xs text-slate-500">Visible Reviews</p>
+                    <p className="mt-1 font-serif text-2xl font-bold text-studio-navy">
+                      {data.feedbackStats.visibleCount}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-4">
+                    <p className="text-xs text-slate-500">Pending Admin Review</p>
+                    <p className="mt-1 font-serif text-2xl font-bold text-brand-600">
+                      {data.feedbackStats.pendingReviewCount}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-4">
+                    <p className="text-xs text-slate-500">Moderated / Hidden</p>
+                    <p className="mt-1 font-serif text-2xl font-bold text-amber-700">
+                      {data.feedbackStats.hiddenCount}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500">
+                  No customer feedback submitted yet. Reviews will appear here once customers rate completed bookings.
+                </p>
+              )}
             </section>
 
             {/* Bottom Studio Camera Banner */}

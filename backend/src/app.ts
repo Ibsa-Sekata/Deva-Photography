@@ -17,11 +17,13 @@ import {
   billingPaymentRouter,
 } from './routes/billingPayment.routes';
 import bookingRouter from './routes/booking.routes';
+import { adminFeedbackRouter, feedbackRouter } from './routes/feedback.routes';
 import healthRouter from './routes/health';
 import {
   adminJobGalleryRouter,
   jobGalleryRouter,
 } from './routes/jobGallery.routes';
+import notificationRouter from './routes/notification.routes';
 import profileRouter from './routes/profile.routes';
 import {
   adminQuotationContractRouter,
@@ -69,6 +71,8 @@ app.use('/api/bookings', bookingRouter);
 app.use('/api', quotationContractRouter);
 app.use('/api', billingPaymentRouter);
 app.use('/api', jobGalleryRouter);
+app.use('/api/feedback', feedbackRouter);
+app.use('/api/notifications', notificationRouter);
 
 // Admin routes
 app.use('/api/admin/users', adminUserRouter);
@@ -78,6 +82,7 @@ app.use('/api/admin', adminStudioRouter);
 app.use('/api/admin', adminQuotationContractRouter);
 app.use('/api/admin', adminBillingPaymentRouter);
 app.use('/api/admin', adminJobGalleryRouter);
+app.use('/api/admin', adminFeedbackRouter);
 
 // 404 & centralized error handling
 app.use(notFoundHandler);

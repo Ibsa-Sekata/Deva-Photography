@@ -12,6 +12,7 @@ import {
 import { signAccessToken } from '../utils/jwt';
 import { toUserDto } from '../utils/serializer';
 import { recordAuditLog } from './audit.service';
+import { notifyActiveAdmins } from './domainHelpers';
 import { sendPasswordResetEmail } from './mailer.service';
 
 export interface RegisterCustomerInput {
@@ -79,6 +80,15 @@ export async function registerCustomer(input: RegisterCustomerInput) {
     userId: createdUser.id,
     role: createdUser.role,
     tokenVersion: createdUser.tokenVersion,
+  });
+
+  await notifyActiveAdmins({
+    title: `New Customer Registered`,
+    message: `${createdUser.fullName} registered a new customer account.`,
+    type: 'USER',
+    relatedEntityType: 'users',
+    relatedEntityId: createdUser.id,
+    eventKey: `ADMIN_CUSTOMER_REGISTERED:${createdUser.id}`,
   });
 
   return {

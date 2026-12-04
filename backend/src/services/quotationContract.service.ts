@@ -16,7 +16,11 @@ import {
   UpsertContractInput,
 } from '../validators/quotationContract.validator';
 import { recordAuditLog } from './audit.service';
-import { createNotification, requireCustomerProfileId } from './domainHelpers';
+import {
+  notifyActiveAdmins,
+  requireCustomerProfileId,
+  safeDispatchNotifications,
+} from './domainHelpers';
 
 export async function createQuotation(input: {
   adminUserId: bigint;
@@ -134,22 +138,24 @@ export async function createQuotation(input: {
       tx,
     });
 
-    if (input.data.sendImmediately) {
-      await createNotification({
-        userId: booking.customer.userId,
-        title: `Quotation ${quotation.quotationNumber} Ready`,
-        message: `A custom quotation for booking ${booking.bookingNumber} is ready for your review.`,
-        type: 'QUOTATION',
-        relatedEntityType: 'quotations',
-        relatedEntityId: quotation.id,
-        tx,
-      });
-    }
-
-    return quotation;
+    return { quotation, customerUserId: booking.customer.userId, bookingNumber: booking.bookingNumber };
   });
 
-  return serializeData(created);
+  if (input.data.sendImmediately) {
+    await safeDispatchNotifications([
+      {
+        userId: created.customerUserId,
+        title: `Quotation ${created.quotation.quotationNumber} Ready`,
+        message: `A custom quotation for booking ${created.bookingNumber} is ready for your review.`,
+        type: 'QUOTATION',
+        relatedEntityType: 'quotations',
+        relatedEntityId: created.quotation.id,
+        eventKey: `QUOTATION_SENT:${created.quotation.id}`,
+      },
+    ]);
+  }
+
+  return serializeData(created.quotation);
 }
 
 export async function sendQuotation(input: {
@@ -196,20 +202,22 @@ export async function sendQuotation(input: {
       tx,
     });
 
-    await createNotification({
-      userId: quotation.booking.customer.userId,
-      title: `Quotation ${quotation.quotationNumber} Sent`,
-      message: `Please review quotation ${quotation.quotationNumber}.`,
-      type: 'QUOTATION',
-      relatedEntityType: 'quotations',
-      relatedEntityId: quotation.id,
-      tx,
-    });
-
-    return saved;
+    return { saved, customerUserId: quotation.booking.customer.userId };
   });
 
-  return serializeData(updated);
+  await safeDispatchNotifications([
+    {
+      userId: updated.customerUserId,
+      title: `Quotation ${updated.saved.quotationNumber} Sent`,
+      message: `Please review quotation ${updated.saved.quotationNumber}.`,
+      type: 'QUOTATION',
+      relatedEntityType: 'quotations',
+      relatedEntityId: updated.saved.id,
+      eventKey: `QUOTATION_SENT:${updated.saved.id}`,
+    },
+  ]);
+
+  return serializeData(updated.saved);
 }
 
 export async function listBookingQuotations(input: {
@@ -319,10 +327,31 @@ export async function respondToQuotation(input: {
       tx,
     });
 
-    return saved;
+    return { saved, bookingNumber: quotation.booking.bookingNumber };
   });
 
-  return serializeData(updated);
+  await safeDispatchNotifications([
+    {
+      userId: input.userId,
+      title: `Quotation ${updated.saved.quotationNumber} ${updated.saved.status}`,
+      message: `Your response (${updated.saved.status}) to quotation ${updated.saved.quotationNumber} has been recorded.`,
+      type: 'QUOTATION',
+      relatedEntityType: 'quotations',
+      relatedEntityId: updated.saved.id,
+      eventKey: `QUOTATION_CUST_RESP:${updated.saved.id}:${updated.saved.status}`,
+    },
+  ]);
+
+  await notifyActiveAdmins({
+    title: `Quotation ${updated.saved.quotationNumber} ${updated.saved.status}`,
+    message: `Customer ${updated.saved.status.toLowerCase()} quotation ${updated.saved.quotationNumber} for booking ${updated.bookingNumber}.`,
+    type: 'QUOTATION',
+    relatedEntityType: 'quotations',
+    relatedEntityId: updated.saved.id,
+    eventKey: `ADMIN_QUOTATION_RESP:${updated.saved.id}:${updated.saved.status}`,
+  });
+
+  return serializeData(updated.saved);
 }
 
 export async function upsertContract(input: {
@@ -394,22 +423,24 @@ export async function upsertContract(input: {
       tx,
     });
 
-    if (input.data.sendImmediately) {
-      await createNotification({
-        userId: booking.customer.userId,
-        title: `Contract ${contract.contractNumber} Ready`,
-        message: `Please review and accept the service contract for booking ${booking.bookingNumber}.`,
-        type: 'CONTRACT',
-        relatedEntityType: 'contracts',
-        relatedEntityId: contract.id,
-        tx,
-      });
-    }
-
-    return contract;
+    return { contract, customerUserId: booking.customer.userId, bookingNumber: booking.bookingNumber };
   });
 
-  return serializeData(saved);
+  if (input.data.sendImmediately) {
+    await safeDispatchNotifications([
+      {
+        userId: saved.customerUserId,
+        title: `Contract ${saved.contract.contractNumber} Ready`,
+        message: `Please review and accept the service contract for booking ${saved.bookingNumber}.`,
+        type: 'CONTRACT',
+        relatedEntityType: 'contracts',
+        relatedEntityId: saved.contract.id,
+        eventKey: `CONTRACT_SENT:${saved.contract.id}:${saved.contract.updatedAt.getTime()}`,
+      },
+    ]);
+  }
+
+  return serializeData(saved.contract);
 }
 
 export async function sendContract(input: {
@@ -455,20 +486,22 @@ export async function sendContract(input: {
       tx,
     });
 
-    await createNotification({
-      userId: contract.booking.customer.userId,
-      title: `Contract ${contract.contractNumber} Sent`,
+    return { saved, customerUserId: contract.booking.customer.userId };
+  });
+
+  await safeDispatchNotifications([
+    {
+      userId: updated.customerUserId,
+      title: `Contract ${updated.saved.contractNumber} Sent`,
       message: `Your service contract is ready for acceptance.`,
       type: 'CONTRACT',
       relatedEntityType: 'contracts',
-      relatedEntityId: contract.id,
-      tx,
-    });
+      relatedEntityId: updated.saved.id,
+      eventKey: `CONTRACT_SENT:${updated.saved.id}:${updated.saved.updatedAt.getTime()}`,
+    },
+  ]);
 
-    return saved;
-  });
-
-  return serializeData(updated);
+  return serializeData(updated.saved);
 }
 
 export async function getBookingContract(input: {
@@ -562,8 +595,17 @@ export async function respondToContract(input: {
       tx,
     });
 
-    return saved;
+    return { saved, bookingNumber: contract.booking.bookingNumber };
   });
 
-  return serializeData(updated);
+  await notifyActiveAdmins({
+    title: `Contract ${updated.saved.contractNumber} ${updated.saved.status}`,
+    message: `Customer ${updated.saved.status.toLowerCase()} contract ${updated.saved.contractNumber} for booking ${updated.bookingNumber}.`,
+    type: 'CONTRACT',
+    relatedEntityType: 'contracts',
+    relatedEntityId: updated.saved.id,
+    eventKey: `ADMIN_CONTRACT_RESP:${updated.saved.id}:${updated.saved.status}:${updated.saved.updatedAt.getTime()}`,
+  });
+
+  return serializeData(updated.saved);
 }

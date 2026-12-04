@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useState } from 'react';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
+  Bell,
   Briefcase,
   Building2,
   CalendarDays,
@@ -13,10 +14,12 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageSquareHeart,
   Package,
   Receipt,
   Settings,
   ShieldCheck,
+  Star,
   User as UserIcon,
   Users,
   X,
@@ -24,12 +27,17 @@ import {
 import { toast } from 'sonner';
 import BrandLogo from '../components/common/BrandLogo';
 import { getRoleDashboardPath, useAuth } from '../context/AuthContext';
+import {
+  fetchUnreadNotificationCount,
+  UNREAD_COUNT_UPDATED_EVENT,
+} from '../services/notification.service';
 import type { UserRole } from '../types';
 
 interface NavItem {
   label: string;
   to: string;
   icon: React.ComponentType<{ className?: string }>;
+  badge?: number;
   soon?: boolean;
 }
 
@@ -62,11 +70,23 @@ const ROLE_THEME: Record<
   },
 };
 
-function getNavItems(role: UserRole): NavItem[] {
+function getNotificationsPath(role: UserRole): string {
+  switch (role) {
+    case 'ADMIN':
+      return '/admin/notifications';
+    case 'PHOTOGRAPHER':
+      return '/photographer/notifications';
+    case 'CUSTOMER':
+      return '/customer/notifications';
+  }
+}
+
+function getNavItems(role: UserRole, unreadCount: number): NavItem[] {
   switch (role) {
     case 'ADMIN':
       return [
         { label: 'Dashboard', to: '/admin', icon: LayoutDashboard },
+        { label: 'Notifications', to: '/admin/notifications', icon: Bell, badge: unreadCount },
         { label: 'Users & Staff', to: '/admin/users', icon: Users },
         { label: 'Services', to: '/admin/services', icon: Camera },
         { label: 'Packages', to: '/admin/packages', icon: Package },
@@ -77,6 +97,7 @@ function getNavItems(role: UserRole): NavItem[] {
         { label: 'Payments', to: '/admin/payments', icon: Receipt },
         { label: 'Photography Jobs', to: '/admin/jobs', icon: Briefcase },
         { label: 'Galleries', to: '/admin/galleries', icon: Images },
+        { label: 'Customer Feedback', to: '/admin/feedback', icon: Star },
         { label: 'Studio Settings', to: '/admin/settings', icon: Settings },
         { label: 'Bank Accounts', to: '/admin/bank-accounts', icon: Building2 },
         { label: 'My Profile', to: '/profile', icon: UserIcon },
@@ -84,6 +105,12 @@ function getNavItems(role: UserRole): NavItem[] {
     case 'PHOTOGRAPHER':
       return [
         { label: 'Workspace', to: '/photographer', icon: LayoutDashboard },
+        {
+          label: 'Notifications',
+          to: '/photographer/notifications',
+          icon: Bell,
+          badge: unreadCount,
+        },
         { label: 'Assigned Jobs', to: '/photographer/jobs', icon: Briefcase },
         { label: 'Photo Uploads', to: '/photographer/uploads', icon: Images },
         { label: 'My Profile', to: '/profile', icon: UserIcon },
@@ -91,10 +118,17 @@ function getNavItems(role: UserRole): NavItem[] {
     case 'CUSTOMER':
       return [
         { label: 'Dashboard', to: '/customer', icon: LayoutDashboard },
+        {
+          label: 'Notifications',
+          to: '/customer/notifications',
+          icon: Bell,
+          badge: unreadCount,
+        },
         { label: 'Services & Packages', to: '/customer/services', icon: Camera },
         { label: 'My Bookings', to: '/customer/bookings', icon: CalendarDays },
         { label: 'Invoices & Transfers', to: '/customer/invoices', icon: FileText },
         { label: 'My Galleries', to: '/customer/galleries', icon: Images },
+        { label: 'Feedback', to: '/customer/feedback', icon: MessageSquareHeart },
         { label: 'My Profile', to: '/profile', icon: UserIcon },
       ];
   }
@@ -103,13 +137,48 @@ function getNavItems(role: UserRole): NavItem[] {
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const refreshUnread = useCallback(async () => {
+    if (!user || user.mustChangePassword) return;
+    try {
+      const count = await fetchUnreadNotificationCount();
+      setUnreadCount(count);
+    } catch {
+      // Ignore background unread badge polling errors
+    }
+  }, [user]);
+
+  useEffect(() => {
+    void refreshUnread();
+    const timer = window.setInterval(() => {
+      void refreshUnread();
+    }, 60000);
+
+    const handleBadgeUpdate = (e: Event) => {
+      const custom = e as CustomEvent<{ unreadCount?: number }>;
+      if (typeof custom.detail?.unreadCount === 'number') {
+        setUnreadCount(custom.detail.unreadCount);
+      } else {
+        void refreshUnread();
+      }
+    };
+
+    window.addEventListener(UNREAD_COUNT_UPDATED_EVENT, handleBadgeUpdate);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener(UNREAD_COUNT_UPDATED_EVENT, handleBadgeUpdate);
+    };
+  }, [refreshUnread, location.pathname]);
 
   if (!user) return null;
 
   const theme = ROLE_THEME[user.role];
-  const navItems = getNavItems(user.role);
+  const navItems = getNavItems(user.role, unreadCount);
   const dashboardHome = getRoleDashboardPath(user.role);
+  const notificationsPath = getNotificationsPath(user.role);
 
   const handleLogout = async () => {
     await logout();
@@ -168,15 +237,22 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               end={item.to === dashboardHome}
               onClick={() => setSidebarOpen(false)}
               className={({ isActive }) =>
-                `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
+                `flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
                   isActive
                     ? theme.activeClass
                     : 'text-slate-300 hover:bg-white/10 hover:text-white'
                 }`
               }
             >
-              <Icon className="h-4 w-4 shrink-0" />
-              <span>{item.label}</span>
+              <span className="flex items-center gap-3 min-w-0">
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="truncate">{item.label}</span>
+              </span>
+              {typeof item.badge === 'number' && item.badge > 0 && (
+                <span className="inline-flex min-w-[20px] items-center justify-center rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">
+                  {item.badge > 99 ? '99+' : item.badge}
+                </span>
+              )}
             </NavLink>
           );
         })}
@@ -256,6 +332,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
 
           <div className="flex items-center gap-3">
+            <NavLink
+              to={notificationsPath}
+              aria-label="Notifications"
+              className="relative inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50 transition"
+            >
+              <Bell className="h-4 w-4" />
+              {unreadCount > 0 && (
+                <span className="absolute -right-1.5 -top-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-brand-500 px-1 py-0.5 text-[10px] font-bold text-white shadow-sm">
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
+              )}
+            </NavLink>
             <NavLink
               to="/profile"
               className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 transition"

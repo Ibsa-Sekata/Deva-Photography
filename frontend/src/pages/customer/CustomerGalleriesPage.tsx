@@ -41,16 +41,16 @@ export default function CustomerGalleriesPage() {
     try {
       const list = await fetchMyGalleries();
       setGalleries(list);
-      if (list.length > 0 && !activeGallery) {
+      if (list.length > 0) {
         const detail = await fetchMyGalleryDetail(list[0].id);
-        setActiveGallery(detail);
+        setActiveGallery((prev) => prev ?? detail);
       }
     } catch (err) {
       toast.error(getApiErrorMessage(err, 'Failed to load galleries.'));
     } finally {
       setLoading(false);
     }
-  }, [activeGallery]);
+  }, []);
 
   useEffect(() => {
     void loadGalleries();

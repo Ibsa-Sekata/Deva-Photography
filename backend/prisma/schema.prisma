@@ -203,6 +203,8 @@ model User {
   publishedGalleries       Gallery[]                  @relation("GalleryPublishedBy")
   uploadedAssets           PhotoAsset[]               @relation("AssetUploadedBy")
   handledRevisions         RevisionRequest[]          @relation("RevisionHandledBy")
+  reviewedFeedback         Feedback[]                 @relation("FeedbackReviewedBy")
+  moderatedFeedback        Feedback[]                 @relation("FeedbackModeratedBy")
   notifications            Notification[]
   auditLogs                AuditLog[]
   recordedExpenses         Expense[]                  @relation("ExpenseRecordedBy")
@@ -664,16 +666,29 @@ model RevisionRequest {
 // ─────────────────────────────────────────────────────────────────────────────
 
 model Feedback {
-  id         BigInt   @id @default(autoincrement())
-  bookingId  BigInt   @unique @map("booking_id")
-  customerId BigInt   @map("customer_id")
-  rating     Int      @db.SmallInt
-  comment    String?  @db.Text
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id               BigInt    @id @default(autoincrement())
+  bookingId        BigInt    @unique @map("booking_id")
+  customerId       BigInt    @map("customer_id")
+  rating           Int       @db.SmallInt
+  comment          String?   @db.Text
+  reviewedBy       BigInt?   @map("reviewed_by")
+  reviewedAt       DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  adminResponse    String?   @map("admin_response") @db.Text
+  respondedAt      DateTime? @map("responded_at") @db.Timestamptz(6)
+  isHidden         Boolean   @default(false) @map("is_hidden")
+  moderationReason String?   @map("moderation_reason") @db.Text
+  moderatedBy      BigInt?   @map("moderated_by")
+  moderatedAt      DateTime? @map("moderated_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  booking  Booking         @relation(fields: [bookingId], references: [id], onDelete: Restrict)
-  customer CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  booking         Booking         @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  customer        CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  reviewedByUser  User?           @relation("FeedbackReviewedBy", fields: [reviewedBy], references: [id], onDelete: Restrict)
+  moderatedByUser User?           @relation("FeedbackModeratedBy", fields: [moderatedBy], references: [id], onDelete: Restrict)
 
+  @@index([rating, createdAt], map: "idx_feedback_rating_created")
+  @@index([isHidden, reviewedAt], map: "idx_feedback_moderation")
   @@map("feedback")
 }
 
@@ -685,11 +700,13 @@ model Notification {
   type              String    @db.VarChar(50)
   relatedEntityType String?   @map("related_entity_type") @db.VarChar(50)
   relatedEntityId   BigInt?   @map("related_entity_id")
+  eventKey          String?   @map("event_key") @db.VarChar(160)
   readAt            DateTime? @map("read_at") @db.Timestamptz(6)
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@unique([userId, eventKey], map: "uq_notifications_user_event")
   @@index([userId, readAt], map: "idx_notifications_user_read")
   @@map("notifications")
 }

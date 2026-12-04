@@ -2,6 +2,7 @@ import api from './api';
 import type {
   ApiResponse,
   BookingSummary,
+  FeedbackStats,
   GallerySummary,
   InvoiceSummary,
   PaginatedResult,
@@ -31,18 +32,27 @@ export async function fetchPublicServices(): Promise<ServiceItem[]> {
 }
 
 export async function fetchAdminOverviewData() {
-  const [usersRes, servicesRes, bookingsRes, paymentsRes, jobsRes, settingsRes, banksRes] =
-    await Promise.all([
-      api.get<ApiResponse<PaginatedResult<User>>>('/admin/users?pageSize=5'),
-      api.get<ApiResponse<{ services: ServiceItem[] }>>('/admin/services'),
-      api.get<ApiResponse<PaginatedResult<BookingSummary>>>('/admin/bookings?pageSize=5'),
-      api.get<ApiResponse<PaginatedResult<PaymentSummary>>>(
-        '/admin/payments?status=UNDER_VERIFICATION&pageSize=5'
-      ),
-      api.get<ApiResponse<{ jobs: PhotographyJobSummary[] }>>('/admin/jobs'),
-      api.get<ApiResponse<{ settings: StudioSettings }>>('/admin/settings'),
-      api.get<ApiResponse<{ bankAccounts: StudioBankAccount[] }>>('/admin/bank-accounts'),
-    ]);
+  const [
+    usersRes,
+    servicesRes,
+    bookingsRes,
+    paymentsRes,
+    jobsRes,
+    settingsRes,
+    banksRes,
+    feedbackRes,
+  ] = await Promise.all([
+    api.get<ApiResponse<PaginatedResult<User>>>('/admin/users?pageSize=5'),
+    api.get<ApiResponse<{ services: ServiceItem[] }>>('/admin/services'),
+    api.get<ApiResponse<PaginatedResult<BookingSummary>>>('/admin/bookings?pageSize=5'),
+    api.get<ApiResponse<PaginatedResult<PaymentSummary>>>(
+      '/admin/payments?status=UNDER_VERIFICATION&pageSize=5'
+    ),
+    api.get<ApiResponse<{ jobs: PhotographyJobSummary[] }>>('/admin/jobs'),
+    api.get<ApiResponse<{ settings: StudioSettings }>>('/admin/settings'),
+    api.get<ApiResponse<{ bankAccounts: StudioBankAccount[] }>>('/admin/bank-accounts'),
+    api.get<ApiResponse<{ stats: FeedbackStats }>>('/admin/feedback?pageSize=1'),
+  ]);
 
   return {
     totalUsers: usersRes.data.data?.pagination.total ?? 0,
@@ -54,6 +64,7 @@ export async function fetchAdminOverviewData() {
     jobs: jobsRes.data.data?.jobs ?? [],
     settings: settingsRes.data.data?.settings ?? null,
     bankAccounts: banksRes.data.data?.bankAccounts ?? [],
+    feedbackStats: feedbackRes.data.data?.stats ?? null,
   };
 }
 
