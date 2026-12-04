@@ -2,21 +2,45 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { serializeData } from '../utils/serializer';
 
-const SENSITIVE_KEYS = new Set([
+const SENSITIVE_KEY_PATTERNS = [
   'password',
-  'passwordhash',
-  'currentpassword',
-  'newpassword',
+  'passwd',
   'token',
-  'tokenhash',
   'secret',
   'jwt',
   'authorization',
-]);
+  'apikey',
+  'api_key',
+  'privatekey',
+  'private_key',
+  'credential',
+  'cookie',
+  'session',
+  'pin',
+  'cvv',
+];
 
-function sanitizeAuditValue(value: unknown): unknown {
+function isSensitiveKey(key: string): boolean {
+  const lower = key.toLowerCase();
+  return SENSITIVE_KEY_PATTERNS.some((pattern) => lower.includes(pattern));
+}
+
+function redactStringValue(val: string): string {
+  if (/^bearer\s+[a-z0-9._-]+$/i.test(val.trim())) {
+    return '[REDACTED]';
+  }
+  if (/^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(val.trim())) {
+    return '[REDACTED]';
+  }
+  return val;
+}
+
+export function sanitizeAuditValue(value: unknown): unknown {
   if (value === null || value === undefined) {
     return value;
+  }
+  if (typeof value === 'string') {
+    return redactStringValue(value);
   }
   if (Array.isArray(value)) {
     return value.map(sanitizeAuditValue);
@@ -24,7 +48,7 @@ function sanitizeAuditValue(value: unknown): unknown {
   if (typeof value === 'object' && !(value instanceof Date) && !Prisma.Decimal.isDecimal(value)) {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (SENSITIVE_KEYS.has(k.toLowerCase())) {
+      if (isSensitiveKey(k)) {
         out[k] = '[REDACTED]';
       } else {
         out[k] = sanitizeAuditValue(v);

@@ -7,6 +7,7 @@ import HomePage from './pages/HomePage';
 import NotificationsPage from './pages/NotificationsPage';
 import ProfilePage from './pages/ProfilePage';
 import AdminBankAccountsPage from './pages/admin/AdminBankAccountsPage';
+import AdminAuditLogsPage from './pages/admin/AdminAuditLogsPage';
 import AdminBookingsPage from './pages/admin/AdminBookingsPage';
 import AdminContractsPage from './pages/admin/AdminContractsPage';
 import AdminDashboardPage from './pages/admin/AdminDashboardPage';
@@ -18,6 +19,7 @@ import AdminJobsPage from './pages/admin/AdminJobsPage';
 import AdminPackagesPage from './pages/admin/AdminPackagesPage';
 import AdminPaymentsPage from './pages/admin/AdminPaymentsPage';
 import AdminQuotationsPage from './pages/admin/AdminQuotationsPage';
+import AdminReportsPage from './pages/admin/AdminReportsPage';
 import AdminServicesPage from './pages/admin/AdminServicesPage';
 import AdminSettingsPage from './pages/admin/AdminSettingsPage';
 import AdminUsersPage from './pages/admin/AdminUsersPage';
@@ -80,6 +82,8 @@ function App() {
           <Route path="/admin/jobs" element={<AdminJobsPage />} />
           <Route path="/admin/galleries" element={<AdminGalleriesPage />} />
           <Route path="/admin/feedback" element={<AdminFeedbackPage />} />
+          <Route path="/admin/reports" element={<AdminReportsPage />} />
+          <Route path="/admin/audit-logs" element={<AdminAuditLogsPage />} />
           <Route path="/admin/settings" element={<AdminSettingsPage />} />
           <Route path="/admin/bank-accounts" element={<AdminBankAccountsPage />} />
         </Route>

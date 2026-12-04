@@ -10,6 +10,7 @@ import adminBookingRouter from './routes/adminBooking.routes';
 import adminServiceRouter from './routes/adminService.routes';
 import adminStudioRouter from './routes/adminStudio.routes';
 import adminUserRouter from './routes/adminUser.routes';
+import auditLogRouter from './routes/auditLog.routes';
 import authRouter from './routes/auth.routes';
 import bankAccountRouter from './routes/bankAccount.routes';
 import {
@@ -30,6 +31,7 @@ import {
   adminQuotationContractRouter,
   quotationContractRouter,
 } from './routes/quotationContract.routes';
+import reportRouter from './routes/report.routes';
 import serviceRouter from './routes/service.routes';
 import { jsonReplacer } from './utils/serializer';
 
@@ -85,6 +87,8 @@ app.use('/api/admin', adminBillingPaymentRouter);
 app.use('/api/admin', adminJobGalleryRouter);
 app.use('/api/admin', adminFeedbackRouter);
 app.use('/api/admin/expenses', expenseRouter);
+app.use('/api/admin/reports', reportRouter);
+app.use('/api/admin/audit-logs', auditLogRouter);
 
 // 404 & centralized error handling
 app.use(notFoundHandler);

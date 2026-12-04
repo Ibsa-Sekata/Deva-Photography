@@ -430,3 +430,195 @@ export interface ExpenseStats {
   categoryBreakdown: ExpenseCategoryBreakdown[];
   recentExpenses: ExpenseItem[];
 }
+
+export type ReportDatePreset =
+  | 'today'
+  | 'this_week'
+  | 'this_month'
+  | 'last_month'
+  | 'last_3_months'
+  | 'this_year'
+  | 'all_time'
+  | 'custom';
+
+export interface ReportDateRange {
+  preset: ReportDatePreset;
+  timezone: string;
+  fromDate: string | null;
+  toDate: string | null;
+  label: string;
+}
+
+export interface FinancialMonthlyPoint {
+  month: string;
+  label: string;
+  revenue: number;
+  expenses: number;
+  netCashFlow: number;
+  invoiced: number;
+  revenueDecimal: string;
+  expensesDecimal: string;
+  netCashFlowDecimal: string;
+}
+
+export interface FinancialReportData {
+  dateRange: ReportDateRange;
+  currencyCode: string;
+  summary: {
+    totalApprovedPayments: string;
+    approvedPaymentsCount: number;
+    totalActiveExpenses: string;
+    activeExpensesCount: number;
+    netCashFlow: string;
+    totalInvoicedAmount: string;
+    invoicesCount: number;
+    outstandingBalance: string;
+    partialPaymentsCount: number;
+    partiallyPaidInvoicesCount: number;
+    fullyPaidInvoicesCount: number;
+    unverifiedPendingCount: number;
+    unverifiedPendingAmount: string;
+  };
+  monthlyTrends: FinancialMonthlyPoint[];
+}
+
+export interface BookingsReportData {
+  dateRange: ReportDateRange;
+  summary: {
+    totalBookings: number;
+    standardCount: number;
+    customCount: number;
+    approvedCount: number;
+    rejectedCount: number;
+    completedCount: number;
+    cancelledCount: number;
+  };
+  byStatus: Array<{ status: string; count: number }>;
+  standardVsCustom: Array<{ type: string; count: number }>;
+  monthlyTrends: Array<{
+    month: string;
+    label: string;
+    total: number;
+    standard: number;
+    custom: number;
+    completed: number;
+    cancelled: number;
+  }>;
+  items: BookingSummary[];
+  pagination: PaginationMeta;
+}
+
+export interface ExpensesReportData {
+  dateRange: ReportDateRange;
+  currencyCode: string;
+  summary: {
+    totalActiveAmount: string;
+    activeCount: number;
+    voidedCount: number;
+    voidedAmount: string;
+  };
+  byCategory: Array<{
+    category: string;
+    totalAmount: number;
+    totalAmountDecimal: string;
+    count: number;
+  }>;
+  byPaymentMethod: Array<{
+    paymentMethod: string;
+    totalAmount: number;
+    totalAmountDecimal: string;
+    count: number;
+  }>;
+  monthlyTrends: Array<{
+    month: string;
+    label: string;
+    amount: number;
+    amountDecimal: string;
+    count: number;
+  }>;
+  items: ExpenseItem[];
+  pagination: PaginationMeta;
+}
+
+export interface PhotographerPerformanceRow {
+  photographerProfileId: string;
+  fullName: string;
+  isActive: boolean;
+  specialization: string | null;
+  assignedJobs: number;
+  completedJobs: number;
+  activeJobs: number;
+  jobsRequiringRevisions: number;
+  totalRevisionRequests: number;
+  completionRate: number;
+}
+
+export interface PhotographersReportData {
+  dateRange: ReportDateRange;
+  summary: {
+    totalPhotographers: number;
+    assignedJobs: number;
+    completedJobs: number;
+    activeJobs: number;
+    jobsRequiringRevisions: number;
+    overallCompletionRate: number;
+  };
+  photographers: PhotographerPerformanceRow[];
+}
+
+export interface CustomersReportData {
+  dateRange: ReportDateRange;
+  summary: {
+    totalRegisteredCustomers: number;
+    newCustomersInRange: number;
+    customersWithCompletedBookings: number;
+    repeatCustomers: number;
+  };
+  newCustomersByMonth: Array<{ month: string; label: string; count: number }>;
+  feedback: {
+    averageRating: number | null;
+    visibleCount: number;
+    hiddenCount: number;
+    totalCount: number;
+    ratingBreakdown: Record<number, number>;
+  };
+}
+
+export interface OverviewReportData {
+  dateRange: ReportDateRange;
+  currencyCode: string;
+  financial: Pick<FinancialReportData, 'summary' | 'monthlyTrends'>;
+  bookings: Omit<BookingsReportData, 'dateRange' | 'items' | 'pagination'>;
+  expenses: Omit<ExpensesReportData, 'dateRange' | 'currencyCode' | 'items' | 'pagination'>;
+  photographers: Omit<PhotographersReportData, 'dateRange'>;
+  customers: CustomersReportData;
+}
+
+export interface AuditLogActor {
+  id: string;
+  fullName: string;
+  email: string;
+  role: UserRole;
+}
+
+export interface AuditLogItem {
+  id: string;
+  userId: string | null;
+  actor: AuditLogActor | null;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  ipAddress: string | null;
+  userAgent: string | null;
+  oldValues: Record<string, unknown> | null;
+  newValues: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export interface AuditLogsResponse extends PaginatedResult<AuditLogItem> {
+  facets: {
+    actions: string[];
+    entityTypes: string[];
+    users: AuditLogActor[];
+  };
+}

@@ -11,6 +11,7 @@ const request = supertest(app);
 
 const createdEmails: string[] = [];
 let createdServiceId: bigint | null = null;
+let createdPackageId: bigint | null = null;
 const createdBookingIds: bigint[] = [];
 const createdFeedbackIds: bigint[] = [];
 const createdJobIds: bigint[] = [];
@@ -123,6 +124,18 @@ describe('Phase 5 — Customer Feedback & Notifications Center', () => {
     });
     createdServiceId = service.id;
 
+    const pkg = await prisma.servicePackage.create({
+      data: {
+        serviceId: service.id,
+        name: `Phase5 Package ${Date.now()}`,
+        price: 5000,
+        includedPhotos: 20,
+        durationMinutes: 90,
+        isActive: true,
+      },
+    });
+    createdPackageId = pkg.id;
+
     const custAProfile = await prisma.customerProfile.findUniqueOrThrow({
       where: { userId: custAUserId },
     });
@@ -196,6 +209,9 @@ describe('Phase 5 — Customer Feedback & Notifications Center', () => {
     }
     if (createdBookingIds.length > 0) {
       await prisma.booking.deleteMany({ where: { id: { in: createdBookingIds } } });
+    }
+    if (createdPackageId) {
+      await prisma.servicePackage.deleteMany({ where: { id: createdPackageId } });
     }
     if (createdServiceId) {
       await prisma.service.deleteMany({ where: { id: createdServiceId } });
@@ -359,8 +375,9 @@ describe('Phase 5 — Customer Feedback & Notifications Center', () => {
       .set('Authorization', `Bearer ${custAToken}`)
       .send({
         serviceId: createdServiceId!.toString(),
+        packageId: createdPackageId!.toString(),
         requestedDate: '2027-04-10',
-        bookingType: 'CUSTOM',
+        bookingType: 'STANDARD',
         submitImmediately: true,
       });
     expect(bkRes.status).toBe(201);

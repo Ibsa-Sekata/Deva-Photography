@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
+  BarChart3,
   Bell,
   Briefcase,
   Building2,
@@ -9,6 +10,7 @@ import {
   FileCheck2,
   FileSpreadsheet,
   FileText,
+  History,
   Images,
   KeyRound,
   LayoutDashboard,
@@ -100,6 +102,8 @@ function getNavItems(role: UserRole, unreadCount: number): NavItem[] {
         { label: 'Photography Jobs', to: '/admin/jobs', icon: Briefcase },
         { label: 'Galleries', to: '/admin/galleries', icon: Images },
         { label: 'Customer Feedback', to: '/admin/feedback', icon: Star },
+        { label: 'Reports & Analytics', to: '/admin/reports', icon: BarChart3 },
+        { label: 'Audit Logs', to: '/admin/audit-logs', icon: History },
         { label: 'Studio Settings', to: '/admin/settings', icon: Settings },
         { label: 'Bank Accounts', to: '/admin/bank-accounts', icon: Building2 },
         { label: 'My Profile', to: '/profile', icon: UserIcon },
