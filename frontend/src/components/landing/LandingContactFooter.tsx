@@ -112,39 +112,51 @@ export default function LandingContactFooter({
               </div>
 
               <div className="grid min-w-0 grid-cols-1 gap-5 sm:grid-cols-2 lg:col-span-7 lg:grid-cols-3">
-                <div className="min-w-0 border border-luxury-obsidian/10 bg-luxury-ivory p-5 sm:p-6">
-                  <CalendarCheck className="h-5 w-5 text-luxury-bronze" strokeWidth={1.6} />
-                  <h3 className="mt-4 font-serif text-lg font-medium text-luxury-obsidian">
-                    Session Inquiries
-                  </h3>
-                  <p className="mt-2 break-words text-xs leading-relaxed text-luxury-warmgray">
-                    Request photography services, packages, or bespoke coverage dates through your
-                    client account.
-                  </p>
-                </div>
+                <RevealOnScroll delayMs={40} className="h-full min-w-0">
+                  <div className="h-full min-w-0 rounded-[20px] border border-luxury-obsidian/10 bg-luxury-ivory p-5 transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-luxury-gold/75 hover:shadow-[0_14px_30px_-14px_rgba(21,21,21,0.12)] motion-reduce:transform-none sm:p-6">
+                    <div className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-luxury-gold/30 bg-luxury-cream text-luxury-bronze">
+                      <CalendarCheck className="h-4 w-4" strokeWidth={1.6} />
+                    </div>
+                    <h3 className="mt-4 font-serif text-lg font-medium text-luxury-obsidian">
+                      Session Inquiries
+                    </h3>
+                    <p className="mt-2 break-words text-xs leading-relaxed text-luxury-warmgray">
+                      Request photography services, packages, or bespoke coverage dates through your
+                      client account.
+                    </p>
+                  </div>
+                </RevealOnScroll>
 
-                <div className="min-w-0 border border-luxury-obsidian/10 bg-luxury-ivory p-5 sm:p-6">
-                  <CreditCard className="h-5 w-5 text-luxury-bronze" strokeWidth={1.6} />
-                  <h3 className="mt-4 font-serif text-lg font-medium text-luxury-obsidian">
-                    Bank Verification
-                  </h3>
-                  <p className="mt-2 break-words text-xs leading-relaxed text-luxury-warmgray">
-                    Invoiced in {studio.currencyCode} with a {studio.depositPercentage}% deposit via
-                    official studio bank transfer verified by Admin.
-                  </p>
-                </div>
+                <RevealOnScroll delayMs={100} className="h-full min-w-0">
+                  <div className="h-full min-w-0 rounded-[20px] border border-luxury-obsidian/10 bg-luxury-ivory p-5 transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-luxury-gold/75 hover:shadow-[0_14px_30px_-14px_rgba(21,21,21,0.12)] motion-reduce:transform-none sm:p-6">
+                    <div className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-luxury-gold/30 bg-luxury-cream text-luxury-bronze">
+                      <CreditCard className="h-4 w-4" strokeWidth={1.6} />
+                    </div>
+                    <h3 className="mt-4 font-serif text-lg font-medium text-luxury-obsidian">
+                      Bank Verification
+                    </h3>
+                    <p className="mt-2 break-words text-xs leading-relaxed text-luxury-warmgray">
+                      Invoiced in {studio.currencyCode} with a {studio.depositPercentage}% deposit via
+                      official studio bank transfer verified by Admin.
+                    </p>
+                  </div>
+                </RevealOnScroll>
 
-                <div className="min-w-0 border border-luxury-obsidian/10 bg-luxury-ivory p-5 sm:col-span-2 sm:p-6 lg:col-span-1">
-                  <Lock className="h-5 w-5 text-luxury-bronze" strokeWidth={1.6} />
-                  <h3 className="mt-4 font-serif text-lg font-medium text-luxury-obsidian">
-                    Private Delivery
-                  </h3>
-                  <p className="mt-2 break-words text-xs leading-relaxed text-luxury-warmgray">
-                    Protected proof galleries including {studio.includedRevisionRounds} curated
-                    revision {studio.includedRevisionRounds === 1 ? 'round' : 'rounds'} upon
-                    delivery.
-                  </p>
-                </div>
+                <RevealOnScroll delayMs={160} className="h-full min-w-0 sm:col-span-2 lg:col-span-1">
+                  <div className="h-full min-w-0 rounded-[20px] border border-luxury-obsidian/10 bg-luxury-ivory p-5 transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-luxury-gold/75 hover:shadow-[0_14px_30px_-14px_rgba(21,21,21,0.12)] motion-reduce:transform-none sm:p-6">
+                    <div className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-luxury-gold/30 bg-luxury-cream text-luxury-bronze">
+                      <Lock className="h-4 w-4" strokeWidth={1.6} />
+                    </div>
+                    <h3 className="mt-4 font-serif text-lg font-medium text-luxury-obsidian">
+                      Private Delivery
+                    </h3>
+                    <p className="mt-2 break-words text-xs leading-relaxed text-luxury-warmgray">
+                      Protected proof galleries including {studio.includedRevisionRounds} curated
+                      revision {studio.includedRevisionRounds === 1 ? 'round' : 'rounds'} upon
+                      delivery.
+                    </p>
+                  </div>
+                </RevealOnScroll>
               </div>
             </div>
           </RevealOnScroll>

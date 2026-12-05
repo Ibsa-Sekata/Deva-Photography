@@ -182,6 +182,7 @@ interface LandingPortfolioProps {
 export default function LandingPortfolio({ bookNowPath }: LandingPortfolioProps) {
   const [selectedCategory, setSelectedCategory] = useState<PortfolioCategory>('All');
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const [lightboxClosing, setLightboxClosing] = useState(false);
 
   const visiblePlates = useMemo(() => {
     if (selectedCategory === 'All') return PORTFOLIO_PLATES;
@@ -190,11 +191,26 @@ export default function LandingPortfolio({ bookNowPath }: LandingPortfolioProps)
 
   const activePlate = activeIndex !== null ? visiblePlates[activeIndex] ?? null : null;
 
+  const closeLightbox = () => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+      setActiveIndex(null);
+      return;
+    }
+    setLightboxClosing(true);
+    window.setTimeout(() => {
+      setActiveIndex(null);
+      setLightboxClosing(false);
+    }, 180);
+  };
+
   useEffect(() => {
     if (activeIndex === null) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setActiveIndex(null);
+        closeLightbox();
       } else if (e.key === 'ArrowRight') {
         setActiveIndex((prev) =>
           prev === null ? null : (prev + 1) % visiblePlates.length
@@ -234,7 +250,7 @@ export default function LandingPortfolio({ bookNowPath }: LandingPortfolioProps)
               </p>
             </div>
 
-            <div className="inline-flex w-fit items-center gap-2 border border-luxury-obsidian/15 bg-luxury-cream px-3.5 py-2 text-xs text-luxury-charcoal">
+            <div className="inline-flex w-fit items-center gap-2 rounded-full border border-luxury-obsidian/15 bg-luxury-cream px-4 py-2 text-xs text-luxury-charcoal">
               <Lock className="h-3.5 w-3.5 shrink-0 text-luxury-bronze" />
               <span>Private client galleries remain strictly protected</span>
             </div>
@@ -259,9 +275,9 @@ export default function LandingPortfolio({ bookNowPath }: LandingPortfolioProps)
                   setSelectedCategory(category);
                   setActiveIndex(null);
                 }}
-                className={`min-h-[40px] shrink-0 whitespace-nowrap rounded-sm px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.18em] transition duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold ${
+                className={`min-h-[40px] shrink-0 whitespace-nowrap rounded-[10px] px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.18em] transition-all duration-300 hover:-translate-y-0.5 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold motion-reduce:transform-none ${
                   active
-                    ? 'bg-luxury-obsidian text-white'
+                    ? 'border border-luxury-obsidian bg-luxury-obsidian text-white shadow-[0_8px_20px_-8px_rgba(11,11,11,0.35)]'
                     : 'border border-luxury-obsidian/15 bg-luxury-cream/70 text-luxury-warmgray hover:border-luxury-gold hover:text-luxury-obsidian'
                 }`}
               >
@@ -295,12 +311,12 @@ export default function LandingPortfolio({ bookNowPath }: LandingPortfolioProps)
                 delayMs={index * 55}
                 className={isAll ? plate.gridClassAll : filteredGridClass}
               >
-                <figure className="group relative h-full overflow-hidden border border-luxury-obsidian/10 bg-luxury-cream">
+                <figure className="group relative h-full overflow-hidden rounded-[20px] border border-luxury-obsidian/10 bg-luxury-cream transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-luxury-gold/80 hover:shadow-[0_16px_36px_-14px_rgba(21,21,21,0.16)] motion-reduce:transform-none">
                   <button
                     type="button"
                     onClick={() => setActiveIndex(index)}
                     aria-label={`Inspect ${plate.title} in lightbox`}
-                    className={`relative block w-full overflow-hidden text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold ${
+                    className={`relative block w-full overflow-hidden rounded-[19px] text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold ${
                       isAll ? plate.aspectClassAll : filteredAspectClass
                     }`}
                   >
@@ -309,19 +325,19 @@ export default function LandingPortfolio({ bookNowPath }: LandingPortfolioProps)
                       alt={plate.alt}
                       loading="lazy"
                       decoding="async"
-                      className={`h-full w-full object-cover ${plate.objectPosition} transition-transform duration-700 ease-out group-hover:scale-[1.05]`}
+                      className={`h-full w-full object-cover ${plate.objectPosition} transition-transform duration-700 ease-out group-hover:scale-[1.06] motion-reduce:transform-none`}
                     />
                     <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-luxury-obsidian/92 via-luxury-obsidian/20 to-transparent opacity-80 transition-opacity duration-300 group-hover:opacity-95" />
 
-                    <span className="absolute right-3.5 top-3.5 inline-flex h-9 w-9 items-center justify-center rounded-sm border border-white/25 bg-luxury-obsidian/75 text-white transition duration-300 group-hover:border-luxury-gold group-hover:bg-luxury-gold group-hover:text-luxury-obsidian sm:right-4 sm:top-4">
+                    <span className="absolute right-3.5 top-3.5 inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-white/25 bg-luxury-obsidian/75 text-white transition-all duration-300 group-hover:border-luxury-gold group-hover:bg-luxury-gold group-hover:text-luxury-obsidian sm:right-4 sm:top-4">
                       <Expand className="h-4 w-4" />
                     </span>
 
-                    <figcaption className="absolute inset-x-0 bottom-0 p-5 transition-transform duration-300 group-hover:-translate-y-0.5 sm:p-6">
-                      <span className="text-[10px] font-semibold uppercase tracking-[0.22em] text-luxury-gold">
+                    <figcaption className="absolute inset-x-0 bottom-0 p-5 transition-transform duration-300 group-hover:-translate-y-0.5 motion-reduce:transform-none sm:p-6">
+                      <span className="inline-block rounded-full border border-luxury-gold/40 bg-luxury-obsidian/55 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-luxury-gold backdrop-blur-[2px]">
                         {plate.category}
                       </span>
-                      <h3 className="mt-1 font-serif text-lg font-medium text-white sm:text-xl lg:text-2xl">
+                      <h3 className="mt-2 font-serif text-lg font-medium text-white sm:text-xl lg:text-2xl">
                         {plate.title}
                       </h3>
                       <p className="mt-0.5 text-xs text-white/75">{plate.subtitle}</p>
@@ -340,27 +356,32 @@ export default function LandingPortfolio({ bookNowPath }: LandingPortfolioProps)
           role="dialog"
           aria-modal="true"
           aria-label={activePlate.title}
-          className="animate-filter-enter fixed inset-0 z-50 flex items-center justify-center bg-black/92 p-3 backdrop-blur-sm sm:p-6"
-          onClick={() => setActiveIndex(null)}
+          className={`fixed inset-0 z-50 flex items-center justify-center bg-black/92 p-3 backdrop-blur-sm transition-opacity duration-200 sm:p-6 ${
+            lightboxClosing ? 'opacity-0' : 'animate-filter-enter opacity-100'
+          }`}
+          onClick={closeLightbox}
         >
           <div
-            className="relative flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden border border-white/15 bg-luxury-obsidian"
+            className={`relative flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-[16px] border border-white/15 bg-luxury-obsidian shadow-2xl transition-transform duration-200 ${
+              lightboxClosing ? 'scale-[0.97]' : 'scale-100'
+            }`}
             onClick={(e) => e.stopPropagation()}
           >
             <button
               type="button"
-              onClick={() => setActiveIndex(null)}
+              onClick={closeLightbox}
               aria-label="Close lightbox"
-              className="absolute right-3 top-3 z-10 inline-flex h-10 w-10 items-center justify-center rounded-sm border border-white/20 bg-luxury-obsidian/85 text-white transition hover:border-luxury-gold hover:bg-luxury-gold hover:text-luxury-obsidian focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold sm:right-4 sm:top-4"
+              className="absolute right-3 top-3 z-10 inline-flex h-10 w-10 items-center justify-center rounded-[10px] border border-white/20 bg-luxury-obsidian/85 text-white transition-all duration-300 hover:border-luxury-gold hover:bg-luxury-gold hover:text-luxury-obsidian active:scale-[0.95] focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold sm:right-4 sm:top-4"
             >
               <X className="h-5 w-5" />
             </button>
 
             <div className="flex flex-1 items-center justify-center overflow-hidden bg-black">
               <img
+                key={activePlate.id}
                 src={activePlate.image}
                 alt={activePlate.alt}
-                className="max-h-[62dvh] w-full object-contain sm:max-h-[72dvh]"
+                className="animate-lightbox-plate max-h-[62dvh] w-full object-contain sm:max-h-[72dvh]"
               />
             </div>
 
@@ -388,7 +409,7 @@ export default function LandingPortfolio({ bookNowPath }: LandingPortfolioProps)
                         )
                       }
                       aria-label="Previous photograph"
-                      className="inline-flex h-10 w-10 items-center justify-center rounded-sm border border-white/20 text-white transition hover:border-luxury-gold hover:text-luxury-gold"
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] border border-white/20 text-white transition-all duration-300 hover:border-luxury-gold hover:text-luxury-gold active:scale-[0.95]"
                     >
                       <ArrowLeft className="h-4 w-4" />
                     </button>
@@ -400,7 +421,7 @@ export default function LandingPortfolio({ bookNowPath }: LandingPortfolioProps)
                         )
                       }
                       aria-label="Next photograph"
-                      className="inline-flex h-10 w-10 items-center justify-center rounded-sm border border-white/20 text-white transition hover:border-luxury-gold hover:text-luxury-gold"
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] border border-white/20 text-white transition-all duration-300 hover:border-luxury-gold hover:text-luxury-gold active:scale-[0.95]"
                     >
                       <ArrowRight className="h-4 w-4" />
                     </button>

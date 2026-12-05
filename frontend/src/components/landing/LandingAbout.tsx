@@ -20,7 +20,7 @@ export default function LandingAbout({ studio, bookNowPath }: LandingAboutProps)
           {/* Responsive Editorial Collage: full-width + 2-up on mobile; 7:5 asymmetric split sm+ */}
           <RevealOnScroll variant="image-reveal" className="min-w-0 md:col-span-6">
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-12 sm:gap-4">
-              <div className="overflow-hidden border border-luxury-obsidian/10 sm:col-span-7">
+              <div className="overflow-hidden rounded-[24px] border border-luxury-obsidian/10 transition-[border-color,box-shadow] duration-300 hover:border-luxury-gold/75 hover:shadow-[0_14px_34px_-12px_rgba(21,21,21,0.12)] sm:col-span-7">
                 <img
                   src="/images/portfolio-atelier.jpg"
                   alt="Sunlit photography atelier at Deva Photography with cream linen backdrops"
@@ -31,7 +31,7 @@ export default function LandingAbout({ studio, bookNowPath }: LandingAboutProps)
               </div>
 
               <div className="grid grid-cols-2 gap-3.5 sm:col-span-5 sm:flex sm:flex-col sm:gap-4 sm:pt-8">
-                <div className="overflow-hidden border border-luxury-obsidian/10">
+                <div className="overflow-hidden rounded-[24px] border border-luxury-obsidian/10 transition-[border-color,box-shadow] duration-300 hover:border-luxury-gold/75 hover:shadow-[0_14px_34px_-12px_rgba(21,21,21,0.12)]">
                   <img
                     src="/images/auth-studio.jpg"
                     alt="Warm architectural studio portrait setting"
@@ -40,7 +40,7 @@ export default function LandingAbout({ studio, bookNowPath }: LandingAboutProps)
                     className="aspect-[4/5] w-full object-cover object-[center_22%] transition-transform duration-700 ease-out hover:scale-[1.04]"
                   />
                 </div>
-                <div className="overflow-hidden border border-luxury-obsidian/10">
+                <div className="overflow-hidden rounded-[24px] border border-luxury-obsidian/10 transition-[border-color,box-shadow] duration-300 hover:border-luxury-gold/75 hover:shadow-[0_14px_34px_-12px_rgba(21,21,21,0.12)]">
                   <img
                     src="/images/camera-accent.jpg"
                     alt="Medium-format lens craftsmanship inside the studio"

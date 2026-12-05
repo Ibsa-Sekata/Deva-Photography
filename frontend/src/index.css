@@ -69,30 +69,52 @@
   }
 
   .luxury-btn-gold {
-    @apply inline-flex items-center justify-center gap-2.5 rounded-sm bg-luxury-gold px-6 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-luxury-obsidian transition duration-300 hover:bg-luxury-bronze hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold focus-visible:ring-offset-2 focus-visible:ring-offset-luxury-obsidian disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex items-center justify-center gap-2.5 rounded-[10px] border border-luxury-gold bg-luxury-gold px-6 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-luxury-obsidian transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-luxury-bronze hover:bg-luxury-bronze hover:text-white hover:shadow-[0_10px_24px_-8px_rgba(200,164,106,0.45)] active:translate-y-0 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold focus-visible:ring-offset-2 focus-visible:ring-offset-luxury-obsidian motion-reduce:transform-none motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-60;
   }
 
   .luxury-btn-dark {
-    @apply inline-flex items-center justify-center gap-2.5 rounded-sm bg-luxury-obsidian px-6 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-white transition duration-300 hover:bg-luxury-charcoal focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold focus-visible:ring-offset-2;
+    @apply inline-flex items-center justify-center gap-2.5 rounded-[10px] border border-luxury-obsidian bg-luxury-obsidian px-6 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-white transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-luxury-gold hover:bg-luxury-charcoal hover:shadow-[0_12px_26px_-10px_rgba(11,11,11,0.35)] active:translate-y-0 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold focus-visible:ring-offset-2 motion-reduce:transform-none motion-reduce:transition-none;
   }
 
   .luxury-btn-outline-light {
-    @apply inline-flex items-center justify-center gap-2.5 rounded-sm border border-white/30 bg-transparent px-6 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-white transition duration-300 hover:border-luxury-gold hover:text-luxury-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold;
+    @apply inline-flex items-center justify-center gap-2.5 rounded-[10px] border border-white/25 bg-white/[0.04] px-6 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-white backdrop-blur-[2px] transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-luxury-gold hover:bg-luxury-gold/10 hover:text-luxury-gold active:translate-y-0 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold motion-reduce:transform-none motion-reduce:transition-none;
   }
 
   .luxury-btn-outline-dark {
-    @apply inline-flex items-center justify-center gap-2.5 rounded-sm border border-luxury-obsidian/20 bg-transparent px-6 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-luxury-obsidian transition duration-300 hover:border-luxury-gold hover:bg-luxury-obsidian hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold;
+    @apply inline-flex items-center justify-center gap-2.5 rounded-[10px] border border-luxury-obsidian/20 bg-transparent px-6 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-luxury-obsidian transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-luxury-gold hover:bg-luxury-obsidian hover:text-white active:translate-y-0 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold motion-reduce:transform-none motion-reduce:transition-none;
   }
 }
 
 @keyframes heroFadeUp {
   from {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(16px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes gentleFadeScale {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes lightboxImageSwap {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
   }
 }
 
@@ -111,12 +133,42 @@
   animation: heroFadeUp 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.hero-stagger-1 {
+  animation: heroFadeUp 0.75s cubic-bezier(0.22, 1, 0.36, 1) 70ms both;
+}
+
+.hero-stagger-2 {
+  animation: heroFadeUp 0.85s cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+}
+
+.hero-stagger-3 {
+  animation: heroFadeUp 0.85s cubic-bezier(0.22, 1, 0.36, 1) 290ms both;
+}
+
+.hero-stagger-4 {
+  animation: heroFadeUp 0.85s cubic-bezier(0.22, 1, 0.36, 1) 400ms both;
+}
+
+.animate-filter-enter {
+  animation: gentleFadeScale 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-lightbox-plate {
+  animation: lightboxImageSwap 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 .animate-scroll-cue {
   animation: scrollCue 2.2s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-hero-fade-up,
+  .hero-stagger-1,
+  .hero-stagger-2,
+  .hero-stagger-3,
+  .hero-stagger-4,
+  .animate-filter-enter,
+  .animate-lightbox-plate,
   .animate-scroll-cue {
     animation: none;
   }

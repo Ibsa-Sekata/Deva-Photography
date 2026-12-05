@@ -46,11 +46,10 @@ export default function LandingNavbar({
 
   return (
     <header
-      className={`fixed inset-x-0 top-0 z-40 transition-all duration-300 ${
-        scrolled || mobileOpen
+      className={`fixed inset-x-0 top-0 z-40 transition-all duration-300 ${scrolled || mobileOpen
           ? 'border-b border-luxury-gold/20 bg-luxury-obsidian/95 py-2.5 backdrop-blur-md'
           : 'border-b border-white/10 bg-gradient-to-b from-luxury-obsidian/80 to-transparent py-3.5 sm:py-4'
-      }`}
+        }`}
     >
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <BrandLogo to="/" variant="dark" subtitle={studioName} />
@@ -77,7 +76,7 @@ export default function LandingNavbar({
               </Link>
               <Link
                 to={dashboardPath}
-                className="whitespace-nowrap rounded-sm border border-white/25 px-4 py-2.5 text-xs font-medium uppercase tracking-[0.18em] text-white/90 transition hover:border-luxury-gold hover:text-luxury-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold"
+                className="whitespace-nowrap rounded-[10px] border border-white/25 px-4 py-2.5 text-xs font-medium uppercase tracking-[0.18em] text-white/90 transition-all duration-300 hover:-translate-y-0.5 hover:border-luxury-gold hover:text-luxury-gold active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold motion-reduce:transform-none"
               >
                 {user.role.charAt(0) + user.role.slice(1).toLowerCase()} Workspace
               </Link>
@@ -90,7 +89,7 @@ export default function LandingNavbar({
               </Link>
               <Link
                 to="/login"
-                className="whitespace-nowrap rounded-sm border border-white/25 px-4 py-2.5 text-xs font-medium uppercase tracking-[0.18em] text-white/90 transition hover:border-luxury-gold hover:text-luxury-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold"
+                className="whitespace-nowrap rounded-[10px] border border-white/25 px-4 py-2.5 text-xs font-medium uppercase tracking-[0.18em] text-white/90 transition-all duration-300 hover:-translate-y-0.5 hover:border-luxury-gold hover:text-luxury-gold active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold motion-reduce:transform-none"
               >
                 Login
               </Link>
@@ -105,7 +104,7 @@ export default function LandingNavbar({
           aria-expanded={mobileOpen}
           aria-controls="landing-mobile-drawer"
           aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border border-white/20 bg-luxury-obsidian/70 text-white transition hover:border-luxury-gold hover:text-luxury-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold lg:hidden"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border border-white/20 bg-luxury-obsidian/70 text-white transition-all duration-300 hover:border-luxury-gold hover:text-luxury-gold active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold lg:hidden"
         >
           {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
@@ -123,7 +122,7 @@ export default function LandingNavbar({
                 key={item.href}
                 href={item.href}
                 onClick={() => setMobileOpen(false)}
-                className="flex min-h-[44px] items-center rounded-sm px-3 text-xs font-medium uppercase tracking-[0.2em] text-white/85 transition hover:bg-white/5 hover:text-luxury-gold"
+                className="flex min-h-[44px] items-center rounded-[10px] px-3 text-xs font-medium uppercase tracking-[0.2em] text-white/85 transition hover:bg-white/5 hover:text-luxury-gold"
               >
                 {item.label}
               </a>
