@@ -213,18 +213,18 @@ export default function LandingPortfolio({ bookNowPath }: LandingPortfolioProps)
     <section
       id="portfolio"
       aria-labelledby="portfolio-heading"
-      className="luxury-section-pad scroll-mt-20 bg-luxury-obsidian text-white"
+      className="luxury-section-pad scroll-mt-20 bg-luxury-ivory text-luxury-obsidian"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <RevealOnScroll>
-          <div className="flex flex-col gap-5 border-b border-white/10 pb-8 lg:flex-row lg:items-end lg:justify-between">
+          <div className="flex flex-col gap-5 border-b border-luxury-obsidian/10 pb-8 lg:flex-row lg:items-end lg:justify-between">
             <div className="max-w-2xl">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-luxury-gold sm:text-xs">
+              <p className="landing-eyebrow">
                 Curated Collection
               </p>
               <h2
                 id="portfolio-heading"
-                className="luxury-section-title mt-3 font-serif font-medium tracking-tight text-white"
+                className="luxury-section-title mt-3 font-serif font-medium tracking-tight text-luxury-obsidian"
               >
                 Creative Portfolio Gallery
               </h2>
@@ -234,8 +234,8 @@ export default function LandingPortfolio({ bookNowPath }: LandingPortfolioProps)
               </p>
             </div>
 
-            <div className="inline-flex w-fit items-center gap-2 border border-white/15 bg-luxury-charcoal px-3.5 py-2 text-xs text-white/80">
-              <Lock className="h-3.5 w-3.5 shrink-0 text-luxury-gold" />
+            <div className="inline-flex w-fit items-center gap-2 border border-luxury-obsidian/15 bg-luxury-cream px-3.5 py-2 text-xs text-luxury-charcoal">
+              <Lock className="h-3.5 w-3.5 shrink-0 text-luxury-bronze" />
               <span>Private client galleries remain strictly protected</span>
             </div>
           </div>
@@ -261,8 +261,8 @@ export default function LandingPortfolio({ bookNowPath }: LandingPortfolioProps)
                 }}
                 className={`min-h-[40px] shrink-0 whitespace-nowrap rounded-sm px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.18em] transition duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold ${
                   active
-                    ? 'bg-luxury-gold text-luxury-obsidian'
-                    : 'border border-white/15 bg-transparent text-white/75 hover:border-luxury-gold/60 hover:text-white'
+                    ? 'bg-luxury-obsidian text-white'
+                    : 'border border-luxury-obsidian/15 bg-luxury-cream/70 text-luxury-warmgray hover:border-luxury-gold hover:text-luxury-obsidian'
                 }`}
               >
                 {category}
@@ -295,7 +295,7 @@ export default function LandingPortfolio({ bookNowPath }: LandingPortfolioProps)
                 delayMs={index * 55}
                 className={isAll ? plate.gridClassAll : filteredGridClass}
               >
-                <figure className="group relative h-full overflow-hidden border border-white/10 bg-luxury-charcoal">
+                <figure className="group relative h-full overflow-hidden border border-luxury-obsidian/10 bg-luxury-cream">
                   <button
                     type="button"
                     onClick={() => setActiveIndex(index)}
@@ -308,6 +308,7 @@ export default function LandingPortfolio({ bookNowPath }: LandingPortfolioProps)
                       src={plate.image}
                       alt={plate.alt}
                       loading="lazy"
+                      decoding="async"
                       className={`h-full w-full object-cover ${plate.objectPosition} transition-transform duration-700 ease-out group-hover:scale-[1.05]`}
                     />
                     <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-luxury-obsidian/92 via-luxury-obsidian/20 to-transparent opacity-80 transition-opacity duration-300 group-hover:opacity-95" />

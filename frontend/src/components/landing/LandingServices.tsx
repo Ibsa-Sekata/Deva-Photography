@@ -130,20 +130,21 @@ export default function LandingServices({
                 Number(service.basePrice) > 0;
 
               return (
-                <RevealOnScroll key={service.id} delayMs={index * 55} className="min-w-0">
+                <RevealOnScroll key={service.id} delayMs={index * 55} className="h-full min-w-0">
                   <article className="group flex h-full flex-col justify-between overflow-hidden border border-luxury-obsidian/10 bg-luxury-ivory transition duration-300 hover:border-luxury-gold">
-                    <div className="min-w-0">
+                    <div className="flex min-w-0 flex-1 flex-col">
                       <div className="relative aspect-[4/5] overflow-hidden bg-luxury-obsidian/5 sm:aspect-[4/3]">
                         <img
                           src={visual.src}
                           alt={`${service.name} — ${visual.alt}`}
                           loading="lazy"
+                          decoding="async"
                           className={`h-full w-full object-cover ${visual.objectPosition} transition-transform duration-700 ease-out group-hover:scale-[1.05]`}
                         />
                         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-luxury-obsidian/35 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
                       </div>
 
-                      <div className="p-5 sm:p-7">
+                      <div className="flex flex-1 flex-col p-5 sm:p-7">
                         <div className="flex flex-wrap items-baseline justify-between gap-2">
                           <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-luxury-bronze">
                             {hasPrice
@@ -162,7 +163,7 @@ export default function LandingServices({
                           {service.name}
                         </h3>
 
-                        <p className="mt-3 break-words text-sm leading-relaxed text-luxury-warmgray">
+                        <p className="mt-3 flex-1 break-words text-sm leading-relaxed text-luxury-warmgray">
                           {service.description ||
                             'Tailored editorial coverage, composed lighting direction, and curated private gallery delivery.'}
                         </p>
@@ -173,7 +174,7 @@ export default function LandingServices({
                       <button
                         type="button"
                         onClick={() => setActiveService(service)}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-luxury-obsidian transition hover:text-luxury-bronze focus:outline-none focus-visible:underline"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-luxury-obsidian transition hover:text-luxury-bronze focus:outline-none focus-visible:underline"
                       >
                         Explore Service
                         <ArrowRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-0.5" />
@@ -181,7 +182,7 @@ export default function LandingServices({
 
                       <Link
                         to={serviceBookingHref}
-                        className="inline-flex min-h-[40px] items-center justify-center rounded-sm bg-luxury-obsidian px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-white transition hover:bg-luxury-gold hover:text-luxury-obsidian focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold"
+                        className="inline-flex min-h-[44px] items-center justify-center rounded-sm bg-luxury-obsidian px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-white transition hover:bg-luxury-gold hover:text-luxury-obsidian focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold"
                       >
                         Book Now
                       </Link>

@@ -24,12 +24,12 @@ const SERVICE_VISUAL_POOL: ServiceVisual[] = [
   {
     src: '/images/portfolio-nature-story.jpg',
     alt: 'Engaged couple walking hand in hand along a golden-hour highland ridge',
-    objectPosition: 'object-[center_35%]',
+    objectPosition: 'object-[center_32%]',
   },
   {
     src: '/images/portfolio-graduation.jpg',
     alt: 'Graduate wearing academic gown and cap beside sunlit campus arches',
-    objectPosition: 'object-[center_18%]',
+    objectPosition: 'object-[62%_26%]',
   },
   {
     src: '/images/portfolio-portrait.jpg',
@@ -39,17 +39,17 @@ const SERVICE_VISUAL_POOL: ServiceVisual[] = [
   {
     src: '/images/portfolio-family.jpg',
     alt: 'Smiling family together outdoors in golden afternoon meadow light',
-    objectPosition: 'object-[center_24%]',
+    objectPosition: 'object-[center_22%]',
   },
   {
     src: '/images/portfolio-event.jpg',
     alt: 'Special evening celebration and gala reception under warm candlelight',
-    objectPosition: 'object-center',
+    objectPosition: 'object-[center_34%]',
   },
   {
-    src: '/images/portfolio-studio-editorial.jpg',
-    alt: 'Commercial lifestyle brand shoot posed beside sunlit ivory studio arches',
-    objectPosition: 'object-[center_20%]',
+    src: '/images/service-commercial.jpg',
+    alt: 'Commercial advertising photoshoot in a daylight studio loft with photographer, model, and lighting team',
+    objectPosition: 'object-[center_32%]',
   },
   {
     src: '/images/service-product.jpg',
@@ -59,17 +59,17 @@ const SERVICE_VISUAL_POOL: ServiceVisual[] = [
   {
     src: '/images/hero-studio.jpg',
     alt: 'Indoor photography studio lighting and backdrop portrait setup',
-    objectPosition: 'object-[center_28%]',
+    objectPosition: 'object-[78%_20%]',
   },
   {
     src: '/images/service-maternity.jpg',
     alt: 'Expectant mother framed beside sunlit cream linen studio curtains',
-    objectPosition: 'object-[center_22%]',
+    objectPosition: 'object-[66%_22%]',
   },
   {
     src: '/images/portfolio-creative.jpg',
     alt: 'Creative editorial campaign lit with warm prism lighting',
-    objectPosition: 'object-[center_20%]',
+    objectPosition: 'object-[center_22%]',
   },
 ];
 

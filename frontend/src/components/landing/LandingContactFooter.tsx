@@ -26,53 +26,47 @@ export default function LandingContactFooter({
 }: LandingContactFooterProps) {
   return (
     <>
-      {/* 6. Final Booking Call-to-Action */}
+      {/* 6. Compact Booking Callout directly under Portfolio */}
       <section
         id="booking-cta"
         aria-labelledby="booking-cta-heading"
-        className="luxury-section-pad relative isolate overflow-hidden bg-luxury-charcoal text-white"
+        className="border-t border-luxury-obsidian/10 bg-luxury-ivory py-10 text-luxury-obsidian sm:py-12"
       >
-        <img
-          src="/images/cta-cinematic.jpg"
-          alt="Moody studio lighting illuminating a classic camera silhouette"
-          loading="lazy"
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-50"
-        />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-luxury-obsidian/92 via-luxury-obsidian/75 to-luxury-obsidian/55" />
-
-        <div className="relative mx-auto max-w-4xl px-4 text-center sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <RevealOnScroll>
-            <div className="inline-flex items-center gap-3">
-              <span className="h-px w-6 bg-luxury-gold sm:w-8" aria-hidden="true" />
-              <span className="text-[10px] font-semibold uppercase tracking-[0.24em] text-luxury-gold sm:text-[11px] sm:tracking-[0.28em]">
-                Reserve Your Date
-              </span>
-              <span className="h-px w-6 bg-luxury-gold sm:w-8" aria-hidden="true" />
-            </div>
+            <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between lg:gap-10">
+              <div className="max-w-2xl">
+                <p className="landing-eyebrow">Reserve Your Date</p>
+                <h2
+                  id="booking-cta-heading"
+                  className="mt-1.5 font-serif text-xl font-medium tracking-tight text-luxury-obsidian sm:text-2xl"
+                >
+                  Let&apos;s Create Something{' '}
+                  <span className="italic text-luxury-bronze">Beautiful Together.</span>
+                </h2>
+                <p className="mt-2 text-sm leading-relaxed text-luxury-warmgray">
+                  Begin your photography request online, explore bespoke options or custom
+                  quotations in {studio.currencyCode}, and collaborate seamlessly from session
+                  planning to final private gallery delivery.
+                </p>
+              </div>
 
-            <h2
-              id="booking-cta-heading"
-              className="luxury-hero-title mt-5 font-serif font-medium tracking-tight text-white sm:mt-6"
-            >
-              Let&apos;s Create Something{' '}
-              <span className="italic text-luxury-gold">Beautiful Together.</span>
-            </h2>
+              <div className="flex shrink-0 flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-3">
+                <Link
+                  to={bookNowPath}
+                  className="luxury-btn-dark min-h-[44px] px-5 py-2.5 text-[11px]"
+                >
+                  Book Your Session
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
 
-            <p className="luxury-lead mx-auto mt-5 max-w-2xl text-white/85 sm:mt-6">
-              Begin your photography request online, explore bespoke options or custom quotations in{' '}
-              {studio.currencyCode}, and collaborate seamlessly from session planning to final
-              private gallery delivery.
-            </p>
-
-            <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:mt-10 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
-              <Link to={bookNowPath} className="luxury-btn-gold min-h-[48px] px-8 py-3.5">
-                Book Your Session
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-
-              <a href="#services" className="luxury-btn-outline-light min-h-[48px] px-8 py-3.5">
-                Explore Services
-              </a>
+                <a
+                  href="#services"
+                  className="luxury-btn-outline-dark min-h-[44px] px-5 py-2.5 text-[11px]"
+                >
+                  Explore Services
+                </a>
+              </div>
             </div>
           </RevealOnScroll>
         </div>

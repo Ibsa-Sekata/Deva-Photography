@@ -25,6 +25,7 @@ export default function LandingAbout({ studio, bookNowPath }: LandingAboutProps)
                   src="/images/portfolio-atelier.jpg"
                   alt="Sunlit photography atelier at Deva Photography with cream linen backdrops"
                   loading="lazy"
+                  decoding="async"
                   className="aspect-[4/3] w-full object-cover object-center transition-transform duration-700 ease-out hover:scale-[1.04] sm:aspect-[3/4] sm:h-full"
                 />
               </div>
@@ -35,6 +36,7 @@ export default function LandingAbout({ studio, bookNowPath }: LandingAboutProps)
                     src="/images/auth-studio.jpg"
                     alt="Warm architectural studio portrait setting"
                     loading="lazy"
+                    decoding="async"
                     className="aspect-[4/5] w-full object-cover object-[center_22%] transition-transform duration-700 ease-out hover:scale-[1.04]"
                   />
                 </div>
@@ -43,6 +45,7 @@ export default function LandingAbout({ studio, bookNowPath }: LandingAboutProps)
                     src="/images/camera-accent.jpg"
                     alt="Medium-format lens craftsmanship inside the studio"
                     loading="lazy"
+                    decoding="async"
                     className="aspect-[4/5] w-full object-cover object-center transition-transform duration-700 ease-out hover:scale-[1.05] sm:aspect-[4/3]"
                   />
                 </div>
