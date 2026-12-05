@@ -83,6 +83,31 @@
   .luxury-btn-outline-dark {
     @apply inline-flex items-center justify-center gap-2.5 rounded-[10px] border border-luxury-obsidian/20 bg-transparent px-6 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-luxury-obsidian transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-luxury-gold hover:bg-luxury-obsidian hover:text-white active:translate-y-0 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-luxury-gold motion-reduce:transform-none motion-reduce:transition-none;
   }
+
+  /* Transparent Luxury Frosted Glass Auth System */
+  .auth-glass-card {
+    @apply rounded-[24px] text-white;
+    background-color: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    box-shadow:
+      0 20px 50px -14px rgba(0, 0, 0, 0.42),
+      0 0 0 1px rgba(200, 164, 106, 0.28),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.24);
+  }
+
+  .auth-input {
+    @apply w-full rounded-[12px] border border-white/30 bg-white/[0.12] py-2.5 px-3.5 text-sm text-white placeholder:text-white/65 backdrop-blur-md transition-all duration-300 focus:border-[#E6C384] focus:bg-white/[0.18] focus:outline-none focus:ring-2 focus:ring-[#E6C384]/35 disabled:opacity-60;
+  }
+
+  .auth-btn-gold {
+    @apply inline-flex items-center justify-center gap-2 rounded-[12px] border border-[#E6C384]/55 bg-gradient-to-r from-[#E6C384] via-[#D4A85B] to-[#C8A46A] px-5 py-3 text-sm font-semibold text-[#11100E] shadow-[0_10px_24px_-8px_rgba(200,164,106,0.45)] transition-all duration-300 hover:-translate-y-0.5 hover:from-[#ECCD94] hover:to-[#D4AE6E] hover:shadow-[0_14px_28px_-8px_rgba(200,164,106,0.6)] active:translate-y-0 active:scale-[0.985] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E6C384] focus-visible:ring-offset-2 focus-visible:ring-offset-black/40 motion-reduce:transform-none disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .auth-btn-outline {
+    @apply inline-flex items-center justify-center gap-2 rounded-[12px] border border-white/35 bg-white/[0.08] px-5 py-2.5 text-sm font-semibold text-white backdrop-blur-md transition-all duration-300 hover:-translate-y-0.5 hover:border-[#E6C384] hover:bg-[#C8A46A]/20 hover:text-[#F4DCAA] active:translate-y-0 active:scale-[0.985] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E6C384] motion-reduce:transform-none;
+  }
 }
 
 @keyframes heroFadeUp {

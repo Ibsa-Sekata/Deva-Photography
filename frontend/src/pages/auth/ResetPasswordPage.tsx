@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Eye, EyeOff, KeyRound, Loader2 } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, KeyRound, Loader2, Lock } from 'lucide-react';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import AuthLayout from '../../layouts/AuthLayout';
@@ -66,70 +66,100 @@ export default function ResetPasswordPage() {
     <AuthLayout
       title="Reset Password"
       subtitle="Enter your single-use reset token and choose a new strong password."
+      activeTab={null}
+      cardWidth="md"
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
         <div>
-          <label htmlFor="token" className="block text-sm font-semibold text-slate-700">
+          <label
+            htmlFor="token"
+            className="block text-xs font-semibold uppercase tracking-[0.12em] text-white/90"
+          >
             Reset Token
           </label>
           <input
             id="token"
             type="text"
             placeholder="Paste reset token"
-            className="studio-input mt-1.5 font-mono text-xs"
+            className="auth-input mt-1.5 font-mono text-xs"
             {...register('token')}
           />
           {errors.token && (
-            <p className="mt-1 text-xs font-medium text-rose-600">{errors.token.message}</p>
+            <p className="mt-1 text-xs font-medium text-rose-200">{errors.token.message}</p>
           )}
         </div>
 
         <div>
-          <label htmlFor="newPassword" className="block text-sm font-semibold text-slate-700">
+          <label
+            htmlFor="newPassword"
+            className="block text-xs font-semibold uppercase tracking-[0.12em] text-white/90"
+          >
             New Password
           </label>
           <div className="relative mt-1.5">
+            <Lock
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/70"
+              aria-hidden="true"
+            />
             <input
               id="newPassword"
               type={showPassword ? 'text' : 'password'}
               placeholder="Minimum 8 chars, upper/lower/digit"
-              className="studio-input pr-10"
+              className="auth-input pl-10 pr-11"
               {...register('newPassword')}
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
-              className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 hover:text-slate-600"
+              className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-[12px] text-white/75 transition hover:text-[#F4DCAA] focus:outline-none focus-visible:text-[#F4DCAA]"
+              aria-label={showPassword ? 'Hide passwords' : 'Show passwords'}
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
           {errors.newPassword && (
-            <p className="mt-1 text-xs font-medium text-rose-600">
+            <p className="mt-1 text-xs font-medium text-rose-200">
               {errors.newPassword.message}
             </p>
           )}
         </div>
 
         <div>
-          <label htmlFor="confirmPassword" className="block text-sm font-semibold text-slate-700">
+          <label
+            htmlFor="confirmPassword"
+            className="block text-xs font-semibold uppercase tracking-[0.12em] text-white/90"
+          >
             Confirm New Password
           </label>
-          <input
-            id="confirmPassword"
-            type={showPassword ? 'text' : 'password'}
-            placeholder="Re-enter new password"
-            className="studio-input mt-1.5"
-            {...register('confirmPassword')}
-          />
+          <div className="relative mt-1.5">
+            <Lock
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/70"
+              aria-hidden="true"
+            />
+            <input
+              id="confirmPassword"
+              type={showPassword ? 'text' : 'password'}
+              placeholder="Re-enter new password"
+              className="auth-input pl-10 pr-11"
+              {...register('confirmPassword')}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-[12px] text-white/75 transition hover:text-[#F4DCAA] focus:outline-none focus-visible:text-[#F4DCAA]"
+              aria-label={showPassword ? 'Hide passwords' : 'Show passwords'}
+            >
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
           {errors.confirmPassword && (
-            <p className="mt-1 text-xs font-medium text-rose-600">
+            <p className="mt-1 text-xs font-medium text-rose-200">
               {errors.confirmPassword.message}
             </p>
           )}
         </div>
 
-        <button type="submit" disabled={isSubmitting} className="studio-btn-gold w-full">
+        <button type="submit" disabled={isSubmitting} className="auth-btn-gold w-full">
           {isSubmitting ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -144,10 +174,10 @@ export default function ResetPasswordPage() {
         </button>
       </form>
 
-      <div className="mt-6 border-t border-slate-100 pt-5 text-center">
+      <div className="mt-6 border-t border-white/20 pt-5 text-center">
         <Link
           to="/login"
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-studio-navy"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-white/90 transition hover:text-[#F4DCAA]"
         >
           <ArrowLeft className="h-4 w-4" />
           Back to Sign In

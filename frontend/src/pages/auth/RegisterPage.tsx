@@ -1,7 +1,18 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { Check, Eye, EyeOff, Loader2, UserPlus } from 'lucide-react';
+import {
+  Check,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  Mail,
+  MapPin,
+  Phone,
+  User,
+  UserPlus,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import AuthLayout from '../../layouts/AuthLayout';
@@ -52,6 +63,9 @@ export default function RegisterPage() {
     rawRedirect.startsWith('/customer') && !rawRedirect.startsWith('//')
       ? rawRedirect
       : '';
+  const redirectSuffix = safeCustomerRedirect
+    ? `?redirect=${encodeURIComponent(safeCustomerRedirect)}`
+    : '';
 
   const {
     register,
@@ -105,150 +119,238 @@ export default function RegisterPage() {
 
   return (
     <AuthLayout
-      title="Create Customer Account"
-      subtitle="Register to request bookings, view quotations, upload bank receipts, and access your photo galleries."
+      title="Create Your Account"
+      subtitle="Join Deva Photography and start capturing beautiful memories."
+      activeTab="register"
+      cardWidth="lg"
+      redirectSuffix={redirectSuffix}
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+        {/* Full Name */}
         <div>
-          <label htmlFor="fullName" className="block text-sm font-semibold text-slate-700">
+          <label
+            htmlFor="fullName"
+            className="block text-xs font-semibold uppercase tracking-[0.12em] text-white/90"
+          >
             Full Name *
           </label>
-          <input
-            id="fullName"
-            type="text"
-            placeholder="Abebe Bikila"
-            className="studio-input mt-1"
-            {...register('fullName')}
-          />
+          <div className="relative mt-1.5">
+            <User
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/70"
+              aria-hidden="true"
+            />
+            <input
+              id="fullName"
+              type="text"
+              autoComplete="name"
+              placeholder="Enter your full name"
+              className="auth-input pl-10"
+              {...register('fullName')}
+            />
+          </div>
           {errors.fullName && (
-            <p className="mt-1 text-xs font-medium text-rose-600">{errors.fullName.message}</p>
+            <p className="mt-1 text-xs font-medium text-rose-200">{errors.fullName.message}</p>
           )}
         </div>
 
+        {/* Email & Phone */}
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="email" className="block text-sm font-semibold text-slate-700">
+            <label
+              htmlFor="email"
+              className="block text-xs font-semibold uppercase tracking-[0.12em] text-white/90"
+            >
               Email Address *
             </label>
-            <input
-              id="email"
-              type="email"
-              placeholder="you@example.com"
-              className="studio-input mt-1"
-              {...register('email')}
-            />
+            <div className="relative mt-1.5">
+              <Mail
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/70"
+                aria-hidden="true"
+              />
+              <input
+                id="email"
+                type="email"
+                autoComplete="email"
+                placeholder="Enter your email address"
+                className="auth-input pl-10"
+                {...register('email')}
+              />
+            </div>
             {errors.email && (
-              <p className="mt-1 text-xs font-medium text-rose-600">{errors.email.message}</p>
+              <p className="mt-1 text-xs font-medium text-rose-200">{errors.email.message}</p>
             )}
           </div>
 
           <div>
-            <label htmlFor="phone" className="block text-sm font-semibold text-slate-700">
+            <label
+              htmlFor="phone"
+              className="block text-xs font-semibold uppercase tracking-[0.12em] text-white/90"
+            >
               Phone Number
             </label>
-            <input
-              id="phone"
-              type="tel"
-              placeholder="+251911223344"
-              className="studio-input mt-1"
-              {...register('phone')}
-            />
+            <div className="relative mt-1.5">
+              <Phone
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/70"
+                aria-hidden="true"
+              />
+              <input
+                id="phone"
+                type="tel"
+                autoComplete="tel"
+                placeholder="+251 9XX XXX XXX"
+                className="auth-input pl-10"
+                {...register('phone')}
+              />
+            </div>
             {errors.phone && (
-              <p className="mt-1 text-xs font-medium text-rose-600">{errors.phone.message}</p>
+              <p className="mt-1 text-xs font-medium text-rose-200">{errors.phone.message}</p>
             )}
           </div>
         </div>
 
+        {/* Address & Preferred Contact */}
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="address" className="block text-sm font-semibold text-slate-700">
+            <label
+              htmlFor="address"
+              className="block text-xs font-semibold uppercase tracking-[0.12em] text-white/90"
+            >
               Address
             </label>
-            <input
-              id="address"
-              type="text"
-              placeholder="City / Sub-city"
-              className="studio-input mt-1"
-              {...register('address')}
-            />
+            <div className="relative mt-1.5">
+              <MapPin
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/70"
+                aria-hidden="true"
+              />
+              <input
+                id="address"
+                type="text"
+                autoComplete="street-address"
+                placeholder="City / Sub-city"
+                className="auth-input pl-10"
+                {...register('address')}
+              />
+            </div>
           </div>
 
           <div>
             <label
               htmlFor="preferredContactMethod"
-              className="block text-sm font-semibold text-slate-700"
+              className="block text-xs font-semibold uppercase tracking-[0.12em] text-white/90"
             >
               Preferred Contact
             </label>
-            <select
-              id="preferredContactMethod"
-              className="studio-input mt-1"
-              {...register('preferredContactMethod')}
-            >
-              <option value="EMAIL">Email</option>
-              <option value="PHONE">Phone</option>
-              <option value="WHATSAPP">WhatsApp</option>
-            </select>
+            <div className="relative mt-1.5">
+              <Mail
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/70"
+                aria-hidden="true"
+              />
+              <select
+                id="preferredContactMethod"
+                className="auth-input pl-10"
+                {...register('preferredContactMethod')}
+              >
+                <option value="EMAIL" className="bg-[#221D18] text-white">
+                  Email
+                </option>
+                <option value="PHONE" className="bg-[#221D18] text-white">
+                  Phone
+                </option>
+                <option value="WHATSAPP" className="bg-[#221D18] text-white">
+                  WhatsApp
+                </option>
+              </select>
+            </div>
           </div>
         </div>
 
+        {/* Password & Requirements Checklist */}
         <div>
-          <label htmlFor="password" className="block text-sm font-semibold text-slate-700">
+          <label
+            htmlFor="password"
+            className="block text-xs font-semibold uppercase tracking-[0.12em] text-white/90"
+          >
             Password *
           </label>
-          <div className="relative mt-1">
+          <div className="relative mt-1.5">
+            <Lock
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/70"
+              aria-hidden="true"
+            />
             <input
               id="password"
               type={showPassword ? 'text' : 'password'}
-              placeholder="Create a strong password"
-              className="studio-input pr-10"
+              autoComplete="new-password"
+              placeholder="Create a password"
+              className="auth-input pl-10 pr-11"
               {...register('password')}
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
-              className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 hover:text-slate-600"
+              className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-[12px] text-white/75 transition hover:text-[#F4DCAA] focus:outline-none focus-visible:text-[#F4DCAA]"
+              aria-label={showPassword ? 'Hide passwords' : 'Show passwords'}
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
           {errors.password && (
-            <p className="mt-1 text-xs font-medium text-rose-600">{errors.password.message}</p>
+            <p className="mt-1 text-xs font-medium text-rose-200">{errors.password.message}</p>
           )}
-          <div className="mt-2 grid grid-cols-2 gap-1.5">
+
+          <div className="mt-2.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
             {checks.map((c) => (
               <span
                 key={c.label}
-                className={`inline-flex items-center gap-1 text-[11px] font-medium ${
-                  c.ok ? 'text-emerald-600' : 'text-slate-400'
+                className={`inline-flex items-center gap-1.5 text-[11px] font-medium transition-colors ${
+                  c.ok ? 'text-[#F4DCAA]' : 'text-white/70'
                 }`}
               >
-                <Check className="h-3 w-3" />
+                <Check className={`h-3.5 w-3.5 shrink-0 ${c.ok ? 'text-[#F4DCAA]' : 'text-white/50'}`} />
                 {c.label}
               </span>
             ))}
           </div>
         </div>
 
+        {/* Confirm Password */}
         <div>
-          <label htmlFor="confirmPassword" className="block text-sm font-semibold text-slate-700">
+          <label
+            htmlFor="confirmPassword"
+            className="block text-xs font-semibold uppercase tracking-[0.12em] text-white/90"
+          >
             Confirm Password *
           </label>
-          <input
-            id="confirmPassword"
-            type={showPassword ? 'text' : 'password'}
-            placeholder="Re-enter password"
-            className="studio-input mt-1"
-            {...register('confirmPassword')}
-          />
+          <div className="relative mt-1.5">
+            <Lock
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/70"
+              aria-hidden="true"
+            />
+            <input
+              id="confirmPassword"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="new-password"
+              placeholder="Confirm your password"
+              className="auth-input pl-10 pr-11"
+              {...register('confirmPassword')}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-[12px] text-white/75 transition hover:text-[#F4DCAA] focus:outline-none focus-visible:text-[#F4DCAA]"
+              aria-label={showPassword ? 'Hide passwords' : 'Show passwords'}
+            >
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
           {errors.confirmPassword && (
-            <p className="mt-1 text-xs font-medium text-rose-600">
+            <p className="mt-1 text-xs font-medium text-rose-200">
               {errors.confirmPassword.message}
             </p>
           )}
         </div>
 
-        <button type="submit" disabled={isSubmitting} className="studio-btn-gold w-full">
+        <button type="submit" disabled={isSubmitting} className="auth-btn-gold mt-2 w-full">
           {isSubmitting ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -257,25 +359,27 @@ export default function RegisterPage() {
           ) : (
             <>
               <UserPlus className="h-4 w-4" />
-              Create Customer Account
+              Create Account
             </>
           )}
         </button>
       </form>
 
-      <div className="mt-6 border-t border-slate-100 pt-5 text-center text-sm text-slate-600">
+      <div className="my-5 flex items-center gap-3 text-xs text-white/65">
+        <span className="h-px flex-1 bg-white/25" />
+        <span>or</span>
+        <span className="h-px flex-1 bg-white/25" />
+      </div>
+
+      <p className="text-center text-xs text-white/80">
         Already have an account?{' '}
         <Link
-          to={
-            safeCustomerRedirect
-              ? `/login?redirect=${encodeURIComponent(safeCustomerRedirect)}`
-              : '/login'
-          }
-          className="font-semibold text-brand-600 hover:text-brand-700"
+          to={`/login${redirectSuffix}`}
+          className="font-semibold text-[#F4DCAA] underline-offset-4 transition hover:text-white hover:underline"
         >
-          Sign in
+          Sign in here
         </Link>
-      </div>
+      </p>
     </AuthLayout>
   );
 }

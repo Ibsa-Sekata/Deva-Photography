@@ -92,6 +92,15 @@ export default function HomePage() {
     };
   }, []);
 
+  useEffect(() => {
+    const targetId = window.location.hash.replace(/^#/, '');
+    if (!targetId) return;
+    const timer = window.setTimeout(() => {
+      document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth' });
+    }, 100);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   const dashboardPath = user
     ? user.mustChangePassword
       ? '/change-password'
