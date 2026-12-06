@@ -13,7 +13,7 @@ import {
   toggleAdminPackageStatus,
   updateAdminPackage,
 } from '../../services/admin.service';
-import { getApiErrorMessage } from '../../services/api';
+import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import type { ServiceItem, ServicePackage } from '../../types';
 
 interface PackageFormValues {
@@ -46,7 +46,7 @@ export default function AdminPackagesPage() {
       const list = await fetchAdminServices();
       setServices(list);
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Failed to load packages.'));
+      notifyNavigationLoadError(err, 'Failed to load packages.');
     } finally {
       setLoading(false);
     }

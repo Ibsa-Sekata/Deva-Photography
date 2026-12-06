@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { z } from 'zod';
 import DashboardLayout from '../layouts/DashboardLayout';
 import { useAuth } from '../context/AuthContext';
-import { getApiErrorMessage } from '../services/api';
+import { getApiErrorMessage, notifyNavigationLoadError } from '../services/api';
 import { getMyProfileRequest, updateMyProfileRequest } from '../services/auth.service';
 import { validateWithZod } from '../utils/formValidation';
 
@@ -55,7 +55,7 @@ export default function ProfilePage() {
           availabilityNotes: me.photographerProfile?.availabilityNotes ?? '',
         });
       })
-      .catch((err) => toast.error(getApiErrorMessage(err, 'Failed to load profile.')))
+      .catch((err) => notifyNavigationLoadError(err, 'Failed to load profile.'))
       .finally(() => {
         if (active) setLoadingProfile(false);
       });

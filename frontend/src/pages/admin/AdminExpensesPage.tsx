@@ -20,7 +20,7 @@ import {
 } from '../../components/common/ProtectedMedia';
 import StatusBadge from '../../components/common/StatusBadge';
 import DashboardLayout from '../../layouts/DashboardLayout';
-import { getApiErrorMessage } from '../../services/api';
+import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import {
   createAdminExpense,
   EXPENSE_CATEGORIES,
@@ -37,7 +37,13 @@ export default function AdminExpensesPage() {
   const [loading, setLoading] = useState(true);
 
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
   const [paymentMethodFilter, setPaymentMethodFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'' | 'ACTIVE' | 'VOIDED'>('');
   const [fromDate, setFromDate] = useState('');
@@ -66,7 +72,7 @@ export default function AdminExpensesPage() {
     setLoading(true);
     try {
       const res = await fetchAdminExpenses({
-        ...(search.trim() && { search: search.trim() }),
+        ...(debouncedSearch.trim() && { search: debouncedSearch.trim() }),
         ...(categoryFilter && { category: categoryFilter }),
         ...(paymentMethodFilter && { paymentMethod: paymentMethodFilter }),
         ...(statusFilter && { status: statusFilter }),
@@ -77,11 +83,11 @@ export default function AdminExpensesPage() {
       setExpenses(res.items);
       setStats(res.stats);
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Failed to load studio expenses.'));
+      notifyNavigationLoadError(err, 'Failed to load studio expenses.');
     } finally {
       setLoading(false);
     }
-  }, [search, categoryFilter, paymentMethodFilter, statusFilter, fromDate, toDate]);
+  }, [debouncedSearch, categoryFilter, paymentMethodFilter, statusFilter, fromDate, toDate]);
 
   useEffect(() => {
     void loadExpenses();

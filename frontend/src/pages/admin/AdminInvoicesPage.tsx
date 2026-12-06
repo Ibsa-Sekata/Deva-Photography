@@ -6,7 +6,7 @@ import Modal from '../../components/common/Modal';
 import PageHeader from '../../components/common/PageHeader';
 import StatusBadge from '../../components/common/StatusBadge';
 import DashboardLayout from '../../layouts/DashboardLayout';
-import { getApiErrorMessage } from '../../services/api';
+import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import { createAdminInvoice, fetchAdminInvoices } from '../../services/billing.service';
 import { fetchAdminBookings } from '../../services/booking.service';
 import type { BookingSummary, InvoiceSummary } from '../../types';
@@ -33,15 +33,15 @@ export default function AdminInvoicesPage() {
       ]);
       setInvoices(invRes.items);
       setBookings(bkRes.items);
-      if (bkRes.items.length > 0 && !bookingId) {
-        setBookingId(bkRes.items[0].id);
+      if (bkRes.items.length > 0) {
+        setBookingId((prev) => prev || bkRes.items[0].id);
       }
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Failed to load invoices.'));
+      notifyNavigationLoadError(err, 'Failed to load invoices.');
     } finally {
       setLoading(false);
     }
-  }, [bookingId]);
+  }, []);
 
   useEffect(() => {
     void loadAll();

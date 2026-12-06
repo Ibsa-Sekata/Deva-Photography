@@ -34,6 +34,7 @@ router.get('/me', authenticate, authController.me);
 router.post(
   '/change-password',
   authenticate,
+  authRateLimiter,
   validate({ body: changePasswordSchema }),
   authController.changePassword
 );

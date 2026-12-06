@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import PageHeader from '../../components/common/PageHeader';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { fetchStudioSettings, updateStudioSettings } from '../../services/admin.service';
-import { getApiErrorMessage } from '../../services/api';
+import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 
 const FORMAT_OPTIONS = ['JPG', 'JPEG', 'PNG', 'PDF', 'WEBP'] as const;
 
@@ -42,7 +42,7 @@ export default function AdminSettingsPage() {
         });
         setFormats(s.acceptedReceiptFormats);
       })
-      .catch((err) => toast.error(getApiErrorMessage(err, 'Failed to load settings.')))
+      .catch((err) => notifyNavigationLoadError(err, 'Failed to load settings.'))
       .finally(() => setLoading(false));
   }, [reset]);
 

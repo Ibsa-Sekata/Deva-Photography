@@ -24,7 +24,7 @@ import {
   reactivateAdminUser,
   updateAdminUser,
 } from '../../services/admin.service';
-import { getApiErrorMessage } from '../../services/api';
+import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import type { User, UserRole } from '../../types';
 
 interface UserFormValues {
@@ -48,7 +48,13 @@ export default function AdminUsersPage() {
   const [roleFilter, setRoleFilter] = useState<UserRole | ''>('');
   const [activeFilter, setActiveFilter] = useState<'' | 'true' | 'false'>('');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
   const [editingUser, setEditingUser] = useState<User | null>(null);
 
   const {
@@ -80,17 +86,17 @@ export default function AdminUsersPage() {
       const res = await fetchAdminUsers({
         ...(roleFilter && { role: roleFilter }),
         ...(activeFilter !== '' && { isActive: activeFilter === 'true' }),
-        ...(search.trim() && { search: search.trim() }),
+        ...(debouncedSearch.trim() && { search: debouncedSearch.trim() }),
         pageSize: 50,
       });
       setUsers(res.items);
       setTotal(res.pagination.total);
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Failed to load users.'));
+      notifyNavigationLoadError(err, 'Failed to load users.');
     } finally {
       setLoading(false);
     }
-  }, [roleFilter, activeFilter, search]);
+  }, [roleFilter, activeFilter, debouncedSearch]);
 
   useEffect(() => {
     void loadUsers();

@@ -5,7 +5,7 @@ import EmptyState from '../../components/common/EmptyState';
 import PageHeader from '../../components/common/PageHeader';
 import StatusBadge from '../../components/common/StatusBadge';
 import DashboardLayout from '../../layouts/DashboardLayout';
-import { getApiErrorMessage } from '../../services/api';
+import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import {
   fetchAdminBookings,
   fetchBookingContract,
@@ -29,7 +29,7 @@ export default function AdminContractsPage() {
         setBookings(res.items);
         if (res.items.length > 0) setSelectedBookingId(res.items[0].id);
       })
-      .catch((err) => toast.error(getApiErrorMessage(err)))
+      .catch((err) => notifyNavigationLoadError(err, 'Failed to load bookings.'))
       .finally(() => setLoading(false));
   }, []);
 

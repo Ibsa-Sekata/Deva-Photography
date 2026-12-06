@@ -19,7 +19,7 @@ import {
 } from '../../components/common/ProtectedMedia';
 import StatusBadge from '../../components/common/StatusBadge';
 import DashboardLayout from '../../layouts/DashboardLayout';
-import { getApiErrorMessage } from '../../services/api';
+import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import {
   fetchAdminPayments,
   verifyAdminPayment,
@@ -44,7 +44,7 @@ export default function AdminPaymentsPage() {
       });
       setPayments(res.items);
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Failed to load payment submissions.'));
+      notifyNavigationLoadError(err, 'Failed to load payment submissions.');
     } finally {
       setLoading(false);
     }

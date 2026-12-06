@@ -6,7 +6,7 @@ import PageHeader from '../../components/common/PageHeader';
 import { ProtectedImage } from '../../components/common/ProtectedMedia';
 import StatusBadge from '../../components/common/StatusBadge';
 import DashboardLayout from '../../layouts/DashboardLayout';
-import { getApiErrorMessage } from '../../services/api';
+import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import {
   fetchAdminJobs,
   publishAdminGallery,
@@ -24,7 +24,7 @@ export default function AdminGalleriesPage() {
       const list = await fetchAdminJobs();
       setJobs(list);
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Failed to load galleries.'));
+      notifyNavigationLoadError(err, 'Failed to load galleries.');
     } finally {
       setLoading(false);
     }

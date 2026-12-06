@@ -5,6 +5,7 @@ import {
   requirePasswordChanged,
   requireRole,
 } from '../middleware/auth';
+import { mediaUploadRateLimiter } from '../middleware/rateLimiter';
 import { validate } from '../middleware/validate';
 import { photoUploadMiddleware } from '../utils/upload';
 import * as jgController from '../controllers/jobGallery.controller';
@@ -55,6 +56,7 @@ jobGalleryRouter.patch(
 jobGalleryRouter.post(
   '/jobs/:jobId/photos',
   requireRole(UserRole.PHOTOGRAPHER, UserRole.ADMIN),
+  mediaUploadRateLimiter,
   validate({ params: jobIdParamSchema }),
   photoUploadMiddleware.single('photo'),
   validate({ body: uploadPhotoBodySchema }),

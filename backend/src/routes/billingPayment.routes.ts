@@ -1,10 +1,7 @@
 import { Router } from 'express';
 import { UserRole } from '@prisma/client';
-import {
-  authenticate,
-  requirePasswordChanged,
-  requireRole,
-} from '../middleware/auth';
+import { authenticate, requirePasswordChanged, requireRole } from '../middleware/auth';
+import { sensitiveActionRateLimiter } from '../middleware/rateLimiter';
 import { validate } from '../middleware/validate';
 import { receiptUploadMiddleware } from '../utils/upload';
 import * as billingController from '../controllers/billingPayment.controller';
@@ -43,6 +40,7 @@ billingPaymentRouter.get(
 billingPaymentRouter.post(
   '/invoices/:invoiceId/payments',
   requireRole(UserRole.CUSTOMER),
+  sensitiveActionRateLimiter,
   validate({ params: invoiceIdParamSchema }),
   receiptUploadMiddleware.single('receipt'),
   validate({ body: createPaymentClaimSchema }),
@@ -52,6 +50,7 @@ billingPaymentRouter.post(
 billingPaymentRouter.post(
   '/payments/:id/receipt',
   requireRole(UserRole.CUSTOMER),
+  sensitiveActionRateLimiter,
   validate({ params: idParamSchema }),
   receiptUploadMiddleware.single('receipt'),
   billingController.uploadPaymentReceipt
@@ -98,6 +97,7 @@ adminBillingPaymentRouter.get(
 
 adminBillingPaymentRouter.post(
   '/payments/:id/verify',
+  sensitiveActionRateLimiter,
   validate({ params: idParamSchema, body: verifyPaymentSchema }),
   billingController.verifyPayment
 );

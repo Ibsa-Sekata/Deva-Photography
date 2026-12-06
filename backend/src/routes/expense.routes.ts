@@ -6,6 +6,7 @@ import {
   requirePasswordChanged,
   requireRole,
 } from '../middleware/auth';
+import { sensitiveActionRateLimiter } from '../middleware/rateLimiter';
 import { validate } from '../middleware/validate';
 import { receiptUploadMiddleware } from '../utils/upload';
 import { idParamSchema } from '../validators/common.validator';
@@ -34,6 +35,7 @@ router.get(
 
 router.post(
   '/',
+  sensitiveActionRateLimiter,
   receiptUploadMiddleware.single('receipt'),
   validate({ body: createExpenseSchema }),
   expenseController.createExpense
@@ -41,6 +43,7 @@ router.post(
 
 router.patch(
   '/:id',
+  sensitiveActionRateLimiter,
   validate({ params: idParamSchema }),
   receiptUploadMiddleware.single('receipt'),
   validate({ body: updateExpenseSchema }),

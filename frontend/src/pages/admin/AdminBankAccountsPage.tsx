@@ -13,7 +13,7 @@ import {
   toggleAdminBankAccountStatus,
   updateAdminBankAccount,
 } from '../../services/admin.service';
-import { getApiErrorMessage } from '../../services/api';
+import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import type { StudioBankAccount } from '../../types';
 
 interface BankFormValues {
@@ -44,7 +44,7 @@ export default function AdminBankAccountsPage() {
       const list = await fetchAdminBankAccounts();
       setAccounts(list);
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Failed to load bank accounts.'));
+      notifyNavigationLoadError(err, 'Failed to load bank accounts.');
     } finally {
       setLoading(false);
     }

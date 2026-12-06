@@ -7,7 +7,7 @@ import PageHeader from '../../components/common/PageHeader';
 import StatusBadge from '../../components/common/StatusBadge';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { fetchAdminUsers } from '../../services/admin.service';
-import { getApiErrorMessage } from '../../services/api';
+import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import { fetchAdminBookings } from '../../services/booking.service';
 import {
   assignPhotographerToJob,
@@ -49,7 +49,7 @@ export default function AdminJobsPage() {
         setSelectedPhotographerId(staffRes.items[0].photographerProfile.id);
       }
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Failed to load jobs.'));
+      notifyNavigationLoadError(err, 'Failed to load jobs.');
     } finally {
       setLoading(false);
     }

@@ -5,6 +5,7 @@ import { Toaster } from 'sonner';
 import GuestRoute from './components/auth/GuestRoute';
 import ProtectedRoute from './components/auth/ProtectedRoute';
 import { AuthProvider } from './context/AuthContext';
+import { PersistentDashboardShell } from './layouts/DashboardLayout';
 import HomePage from './pages/HomePage';
 
 // Lazy-load secondary & role-scoped routes so the public landing page stays ultra-lightweight
@@ -84,51 +85,53 @@ function App() {
             <Route path="/change-password" element={<ChangePasswordPage />} />
           </Route>
 
-          {/* Shared Authenticated Routes */}
+          {/* Authenticated Workspace Routes inside PersistentDashboardShell so sidebar stays mounted & scrolled */}
           <Route element={<ProtectedRoute />}>
-            <Route path="/profile" element={<ProfilePage />} />
-            <Route path="/notifications" element={<NotificationsPage />} />
-          </Route>
+            <Route element={<PersistentDashboardShell />}>
+              <Route path="/profile" element={<ProfilePage />} />
+              <Route path="/notifications" element={<NotificationsPage />} />
 
-          {/* ADMIN Routes */}
-          <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
-            <Route path="/admin" element={<AdminDashboardPage />} />
-            <Route path="/admin/notifications" element={<NotificationsPage />} />
-            <Route path="/admin/users" element={<AdminUsersPage />} />
-            <Route path="/admin/services" element={<AdminServicesPage />} />
-            <Route path="/admin/packages" element={<AdminPackagesPage />} />
-            <Route path="/admin/bookings" element={<AdminBookingsPage />} />
-            <Route path="/admin/quotations" element={<AdminQuotationsPage />} />
-            <Route path="/admin/contracts" element={<AdminContractsPage />} />
-            <Route path="/admin/invoices" element={<AdminInvoicesPage />} />
-            <Route path="/admin/payments" element={<AdminPaymentsPage />} />
-            <Route path="/admin/expenses" element={<AdminExpensesPage />} />
-            <Route path="/admin/jobs" element={<AdminJobsPage />} />
-            <Route path="/admin/galleries" element={<AdminGalleriesPage />} />
-            <Route path="/admin/feedback" element={<AdminFeedbackPage />} />
-            <Route path="/admin/reports" element={<AdminReportsPage />} />
-            <Route path="/admin/audit-logs" element={<AdminAuditLogsPage />} />
-            <Route path="/admin/settings" element={<AdminSettingsPage />} />
-            <Route path="/admin/bank-accounts" element={<AdminBankAccountsPage />} />
-          </Route>
+              {/* ADMIN Routes */}
+              <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
+                <Route path="/admin" element={<AdminDashboardPage />} />
+                <Route path="/admin/notifications" element={<NotificationsPage />} />
+                <Route path="/admin/users" element={<AdminUsersPage />} />
+                <Route path="/admin/services" element={<AdminServicesPage />} />
+                <Route path="/admin/packages" element={<AdminPackagesPage />} />
+                <Route path="/admin/bookings" element={<AdminBookingsPage />} />
+                <Route path="/admin/quotations" element={<AdminQuotationsPage />} />
+                <Route path="/admin/contracts" element={<AdminContractsPage />} />
+                <Route path="/admin/invoices" element={<AdminInvoicesPage />} />
+                <Route path="/admin/payments" element={<AdminPaymentsPage />} />
+                <Route path="/admin/expenses" element={<AdminExpensesPage />} />
+                <Route path="/admin/jobs" element={<AdminJobsPage />} />
+                <Route path="/admin/galleries" element={<AdminGalleriesPage />} />
+                <Route path="/admin/feedback" element={<AdminFeedbackPage />} />
+                <Route path="/admin/reports" element={<AdminReportsPage />} />
+                <Route path="/admin/audit-logs" element={<AdminAuditLogsPage />} />
+                <Route path="/admin/settings" element={<AdminSettingsPage />} />
+                <Route path="/admin/bank-accounts" element={<AdminBankAccountsPage />} />
+              </Route>
 
-          {/* PHOTOGRAPHER Routes */}
-          <Route element={<ProtectedRoute allowedRoles={['PHOTOGRAPHER']} />}>
-            <Route path="/photographer" element={<PhotographerDashboardPage />} />
-            <Route path="/photographer/notifications" element={<NotificationsPage />} />
-            <Route path="/photographer/jobs" element={<PhotographerJobsPage />} />
-            <Route path="/photographer/uploads" element={<PhotographerUploadsPage />} />
-          </Route>
+              {/* PHOTOGRAPHER Routes */}
+              <Route element={<ProtectedRoute allowedRoles={['PHOTOGRAPHER']} />}>
+                <Route path="/photographer" element={<PhotographerDashboardPage />} />
+                <Route path="/photographer/notifications" element={<NotificationsPage />} />
+                <Route path="/photographer/jobs" element={<PhotographerJobsPage />} />
+                <Route path="/photographer/uploads" element={<PhotographerUploadsPage />} />
+              </Route>
 
-          {/* CUSTOMER Routes */}
-          <Route element={<ProtectedRoute allowedRoles={['CUSTOMER']} />}>
-            <Route path="/customer" element={<CustomerDashboardPage />} />
-            <Route path="/customer/notifications" element={<NotificationsPage />} />
-            <Route path="/customer/services" element={<CustomerServicesPage />} />
-            <Route path="/customer/bookings" element={<CustomerBookingsPage />} />
-            <Route path="/customer/invoices" element={<CustomerInvoicesPage />} />
-            <Route path="/customer/galleries" element={<CustomerGalleriesPage />} />
-            <Route path="/customer/feedback" element={<CustomerFeedbackPage />} />
+              {/* CUSTOMER Routes */}
+              <Route element={<ProtectedRoute allowedRoles={['CUSTOMER']} />}>
+                <Route path="/customer" element={<CustomerDashboardPage />} />
+                <Route path="/customer/notifications" element={<NotificationsPage />} />
+                <Route path="/customer/services" element={<CustomerServicesPage />} />
+                <Route path="/customer/bookings" element={<CustomerBookingsPage />} />
+                <Route path="/customer/invoices" element={<CustomerInvoicesPage />} />
+                <Route path="/customer/galleries" element={<CustomerGalleriesPage />} />
+                <Route path="/customer/feedback" element={<CustomerFeedbackPage />} />
+              </Route>
+            </Route>
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />

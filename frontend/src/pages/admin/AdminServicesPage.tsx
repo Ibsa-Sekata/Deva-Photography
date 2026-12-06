@@ -14,7 +14,7 @@ import {
   toggleAdminServiceStatus,
   updateAdminService,
 } from '../../services/admin.service';
-import { getApiErrorMessage } from '../../services/api';
+import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import type { ServiceItem } from '../../types';
 
 interface ServiceFormValues {
@@ -44,7 +44,7 @@ export default function AdminServicesPage() {
       const list = await fetchAdminServices();
       setServices(list);
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Failed to load services.'));
+      notifyNavigationLoadError(err, 'Failed to load services.');
     } finally {
       setLoading(false);
     }

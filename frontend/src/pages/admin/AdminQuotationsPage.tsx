@@ -5,7 +5,7 @@ import EmptyState from '../../components/common/EmptyState';
 import PageHeader from '../../components/common/PageHeader';
 import StatusBadge from '../../components/common/StatusBadge';
 import DashboardLayout from '../../layouts/DashboardLayout';
-import { getApiErrorMessage } from '../../services/api';
+import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import {
   createAdminQuotation,
   fetchAdminBookings,
@@ -44,7 +44,7 @@ export default function AdminQuotationsPage() {
           setSelectedBookingId(res.items[0].id);
         }
       })
-      .catch((err) => toast.error(getApiErrorMessage(err)))
+      .catch((err) => notifyNavigationLoadError(err, 'Failed to load bookings.'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -54,7 +54,7 @@ export default function AdminQuotationsPage() {
       const list = await fetchBookingQuotations(bookingId);
       setQuotations(list);
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      notifyNavigationLoadError(err, 'Failed to load quotations.');
     }
   }, []);
 

@@ -59,6 +59,7 @@ export async function fetchPublicLandingData(): Promise<PublicLandingData> {
 export async function fetchAdminOverviewData() {
   const [
     usersRes,
+    customersRes,
     servicesRes,
     bookingsRes,
     paymentsRes,
@@ -69,6 +70,7 @@ export async function fetchAdminOverviewData() {
     expensesRes,
   ] = await Promise.all([
     api.get<ApiResponse<PaginatedResult<User>>>('/admin/users?pageSize=5'),
+    api.get<ApiResponse<PaginatedResult<User>>>('/admin/users?role=CUSTOMER&pageSize=1'),
     api.get<ApiResponse<{ services: ServiceItem[] }>>('/admin/services'),
     api.get<ApiResponse<PaginatedResult<BookingSummary>>>('/admin/bookings?pageSize=5'),
     api.get<ApiResponse<PaginatedResult<PaymentSummary>>>(
@@ -83,6 +85,7 @@ export async function fetchAdminOverviewData() {
 
   return {
     totalUsers: usersRes.data.data?.pagination.total ?? 0,
+    totalCustomers: customersRes.data.data?.pagination.total ?? 0,
     services: servicesRes.data.data?.services ?? [],
     bookings: bookingsRes.data.data?.items ?? [],
     totalBookings: bookingsRes.data.data?.pagination.total ?? 0,

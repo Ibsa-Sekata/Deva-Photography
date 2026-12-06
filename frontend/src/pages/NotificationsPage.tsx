@@ -12,7 +12,7 @@ import EmptyState from '../components/common/EmptyState';
 import PageHeader from '../components/common/PageHeader';
 import { useAuth } from '../context/AuthContext';
 import DashboardLayout from '../layouts/DashboardLayout';
-import { getApiErrorMessage } from '../services/api';
+import { getApiErrorMessage, notifyNavigationLoadError } from '../services/api';
 import {
   fetchMyNotifications,
   markAllNotificationsRead,
@@ -82,7 +82,7 @@ export default function NotificationsPage() {
       setNotifications(res.items);
       setUnreadCount(res.unreadCount);
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Failed to load notifications.'));
+      notifyNavigationLoadError(err, 'Failed to load notifications.');
     } finally {
       setLoading(false);
     }

@@ -13,7 +13,7 @@ import Modal from '../../components/common/Modal';
 import PageHeader from '../../components/common/PageHeader';
 import StatusBadge from '../../components/common/StatusBadge';
 import DashboardLayout from '../../layouts/DashboardLayout';
-import { getApiErrorMessage } from '../../services/api';
+import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import {
   confirmAdminBooking,
   decideAdminBooking,
@@ -66,7 +66,7 @@ export default function AdminBookingsPage() {
       });
       setBookings(res.items);
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Failed to load bookings.'));
+      notifyNavigationLoadError(err, 'Failed to load bookings.');
     } finally {
       setLoading(false);
     }

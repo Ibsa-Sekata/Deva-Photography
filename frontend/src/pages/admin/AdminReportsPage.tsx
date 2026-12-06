@@ -39,7 +39,7 @@ import StarRating from '../../components/common/StarRating';
 import StatCard from '../../components/common/StatCard';
 import StatusBadge from '../../components/common/StatusBadge';
 import DashboardLayout from '../../layouts/DashboardLayout';
-import { getApiErrorMessage } from '../../services/api';
+import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import {
   downloadReportCsv,
   downloadReportPdf,
@@ -147,9 +147,8 @@ export default function AdminReportsPage() {
       setPhotographersReport(ph);
       setCustomersReport(cust);
     } catch (err) {
-      const msg = getApiErrorMessage(err, 'Failed to load studio reports.');
+      const msg = notifyNavigationLoadError(err, 'Failed to load studio reports.');
       setErrorMsg(msg);
-      toast.error(msg);
     } finally {
       setLoading(false);
     }

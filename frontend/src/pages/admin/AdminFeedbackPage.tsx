@@ -16,7 +16,7 @@ import PageHeader from '../../components/common/PageHeader';
 import StarRating from '../../components/common/StarRating';
 import StatusBadge from '../../components/common/StatusBadge';
 import DashboardLayout from '../../layouts/DashboardLayout';
-import { getApiErrorMessage } from '../../services/api';
+import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import {
   fetchAdminFeedback,
   moderateAdminFeedback,
@@ -31,7 +31,13 @@ export default function AdminFeedbackPage() {
 
   const [ratingFilter, setRatingFilter] = useState('');
   const [bookingSearch, setBookingSearch] = useState('');
+  const [debouncedBookingSearch, setDebouncedBookingSearch] = useState('');
   const [fromDate, setFromDate] = useState('');
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedBookingSearch(bookingSearch), 300);
+    return () => window.clearTimeout(timer);
+  }, [bookingSearch]);
   const [toDate, setToDate] = useState('');
   const [reviewedFilter, setReviewedFilter] = useState<'' | 'true' | 'false'>('');
   const [hiddenFilter, setHiddenFilter] = useState<'' | 'true' | 'false'>('');
@@ -47,7 +53,7 @@ export default function AdminFeedbackPage() {
     try {
       const res = await fetchAdminFeedback({
         ...(ratingFilter && { rating: Number(ratingFilter) }),
-        ...(bookingSearch.trim() && { bookingNumber: bookingSearch.trim() }),
+        ...(debouncedBookingSearch.trim() && { bookingNumber: debouncedBookingSearch.trim() }),
         ...(fromDate && { fromDate }),
         ...(toDate && { toDate }),
         ...(reviewedFilter && { reviewed: reviewedFilter }),
@@ -57,11 +63,11 @@ export default function AdminFeedbackPage() {
       setItems(res.items);
       setStats(res.stats);
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Failed to load customer feedback.'));
+      notifyNavigationLoadError(err, 'Failed to load customer feedback.');
     } finally {
       setLoading(false);
     }
-  }, [ratingFilter, bookingSearch, fromDate, toDate, reviewedFilter, hiddenFilter]);
+  }, [ratingFilter, debouncedBookingSearch, fromDate, toDate, reviewedFilter, hiddenFilter]);
 
   useEffect(() => {
     void loadFeedback();

@@ -13,7 +13,7 @@ import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
 import PageHeader from '../../components/common/PageHeader';
 import DashboardLayout from '../../layouts/DashboardLayout';
-import { getApiErrorMessage } from '../../services/api';
+import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import {
   fetchAdminAuditLogDetail,
   fetchAdminAuditLogs,
@@ -27,7 +27,13 @@ export default function AdminAuditLogsPage() {
   const [users, setUsers] = useState<AuditLogActor[]>([]);
 
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [actionFilter, setActionFilter] = useState('');
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
   const [entityTypeFilter, setEntityTypeFilter] = useState('');
   const [userIdFilter, setUserIdFilter] = useState('');
   const [fromDate, setFromDate] = useState('');
@@ -52,7 +58,7 @@ export default function AdminAuditLogsPage() {
     setErrorMsg(null);
     try {
       const res = await fetchAdminAuditLogs({
-        ...(search.trim() && { search: search.trim() }),
+        ...(debouncedSearch.trim() && { search: debouncedSearch.trim() }),
         ...(actionFilter && { action: actionFilter }),
         ...(entityTypeFilter && { entityType: entityTypeFilter }),
         ...(userIdFilter && { userId: userIdFilter }),
@@ -68,13 +74,12 @@ export default function AdminAuditLogsPage() {
       setTotalPages(res.pagination.totalPages);
       setTotalCount(res.pagination.total);
     } catch (err) {
-      const msg = getApiErrorMessage(err, 'Failed to load audit logs.');
+      const msg = notifyNavigationLoadError(err, 'Failed to load audit logs.');
       setErrorMsg(msg);
-      toast.error(msg);
     } finally {
       setLoading(false);
     }
-  }, [search, actionFilter, entityTypeFilter, userIdFilter, fromDate, toDate, page]);
+  }, [debouncedSearch, actionFilter, entityTypeFilter, userIdFilter, fromDate, toDate, page]);
 
   useEffect(() => {
     void loadLogs();
