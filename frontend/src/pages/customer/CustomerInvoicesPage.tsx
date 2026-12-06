@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
+  AlertCircle,
   Building2,
+  CalendarDays,
   Download,
   FileText,
   Loader2,
+  RefreshCw,
   ShieldAlert,
   Upload,
 } from 'lucide-react';
@@ -15,21 +19,157 @@ import { downloadProtectedFile } from '../../components/common/ProtectedMedia';
 import StatusBadge from '../../components/common/StatusBadge';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { fetchCustomerBankAccounts } from '../../services/admin.service';
-import { getApiErrorMessage } from '../../services/api';
+import {
+  clearApiReadCache,
+  getApiErrorMessage,
+  notifyNavigationLoadError,
+} from '../../services/api';
 import {
   fetchMyInvoices,
   submitPaymentClaim,
   uploadPaymentReceipt,
 } from '../../services/billing.service';
-import type { InvoiceSummary, StudioBankAccount } from '../../types';
+import { fetchMyBookings } from '../../services/booking.service';
+import type { BookingSummary, InvoiceSummary, StudioBankAccount } from '../../types';
+
+function getVisibleQuotation(booking: BookingSummary) {
+  const nonDraft = (booking.quotations ?? []).filter((q) => q.status !== 'DRAFT');
+  return nonDraft[0] ?? null;
+}
+
+function getVisibleContract(booking: BookingSummary) {
+  if (!booking.contract || booking.contract.status === 'DRAFT') return null;
+  return booking.contract;
+}
+
+function describeBookingInvoiceReadiness(booking: BookingSummary): {
+  title: string;
+  message: string;
+  actionLabel: string;
+  isWarning?: boolean;
+  showRefresh?: boolean;
+} {
+  const visibleQuotations = (booking.quotations ?? []).filter((q) => q.status !== 'DRAFT');
+  const latestQuotation = visibleQuotations[0] ?? null;
+  const hasAcceptedQuotation = visibleQuotations.some((q) => q.status === 'ACCEPTED');
+  const visibleContract = getVisibleContract(booking);
+  const contractPending =
+    booking.status === 'AWAITING_CONTRACT' ||
+    (visibleContract !== null && visibleContract.status !== 'ACCEPTED');
+
+  if (booking.status === 'REJECTED' || booking.status === 'CANCELLED') {
+    return {
+      title: `Booking ${booking.status.toLowerCase()} (${booking.bookingNumber})`,
+      message: `No invoice is active for ${booking.status.toLowerCase()} bookings.`,
+      actionLabel: 'View My Bookings',
+    };
+  }
+
+  if (
+    booking.status === 'DRAFT' ||
+    booking.status === 'PENDING_APPROVAL' ||
+    booking.status === 'CHANGES_REQUESTED'
+  ) {
+    return {
+      title: `Awaiting booking approval (${booking.bookingNumber})`,
+      message:
+        booking.bookingType === 'CUSTOM'
+          ? 'Once an administrator approves your booking request, a custom quotation will be prepared for your review.'
+          : 'Once an administrator approves your booking request, your invoice will appear here automatically.',
+      actionLabel: booking.bookingType === 'CUSTOM' ? 'View Quotations & Bookings' : 'View My Bookings',
+    };
+  }
+
+  if (booking.bookingType === 'CUSTOM') {
+    if (latestQuotation?.status === 'SENT' || booking.status === 'QUOTATION_SENT') {
+      return {
+        title: `Custom quotation ready (${booking.bookingNumber})`,
+        message: 'Your quotation is ready. Please review and accept it to proceed with invoicing.',
+        actionLabel: 'Review Quotations',
+      };
+    }
+
+    if (
+      !hasAcceptedQuotation &&
+      (booking.status === 'QUOTATION_REJECTED' ||
+        latestQuotation?.status === 'REJECTED' ||
+        latestQuotation?.status === 'EXPIRED')
+    ) {
+      return {
+        title: `Updated quotation required (${booking.bookingNumber})`,
+        message:
+          'Your previous custom quotation was declined or has expired. Our studio administrator will prepare a revised quotation before an invoice can be issued.',
+        actionLabel: 'View Quotations',
+      };
+    }
+
+    if (!hasAcceptedQuotation) {
+      return {
+        title: `Custom quotation pending (${booking.bookingNumber})`,
+        message:
+          'Your booking request has been approved. Our studio administrator needs to prepare a quotation for your custom photography request.',
+        actionLabel: 'View Quotations',
+      };
+    }
+
+    if (contractPending) {
+      return {
+        title: `Contract acceptance required (${booking.bookingNumber})`,
+        message:
+          visibleContract?.status === 'DECLINED'
+            ? 'Your quotation is accepted, but the service contract was declined. Please review your contract status or contact our studio administrator.'
+            : 'Your quotation is accepted. The service contract must also be accepted before your invoice can be issued.',
+        actionLabel: 'Review Quotations & Contract',
+      };
+    }
+
+    return {
+      title: `Invoice pending for ${booking.bookingNumber}`,
+      message:
+        'All required quotation and contract approvals are complete, but no issued invoice was found yet. Please click Refresh below or contact our studio administrator.',
+      actionLabel: 'View Quotations & Bookings',
+      isWarning: true,
+      showRefresh: true,
+    };
+  }
+
+  // STANDARD booking flow
+  if (contractPending) {
+    return {
+      title: `Contract acceptance required (${booking.bookingNumber})`,
+      message:
+        'Your studio service contract must also be accepted before your invoice can be finalized for payment.',
+      actionLabel: 'Review Contract',
+    };
+  }
+
+  if (booking.status === 'APPROVED' || booking.status === 'AWAITING_PAYMENT') {
+    return {
+      title: `Invoice pending for ${booking.bookingNumber}`,
+      message:
+        'Your booking has been approved, but no issued invoice was found yet. Please click Refresh below or contact our studio administrator so your invoice can be issued before payment.',
+      actionLabel: 'View My Bookings',
+      isWarning: true,
+      showRefresh: true,
+    };
+  }
+
+  return {
+    title: `Booking ${booking.bookingNumber} (${booking.status.replace(/_/g, ' ')})`,
+    message: 'No issued invoice is attached to this booking yet.',
+    actionLabel: 'View My Bookings',
+  };
+}
 
 export default function CustomerInvoicesPage() {
   const [invoices, setInvoices] = useState<InvoiceSummary[]>([]);
+  const [bookings, setBookings] = useState<BookingSummary[]>([]);
   const [bankAccounts, setBankAccounts] = useState<StudioBankAccount[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [payInvoice, setPayInvoice] = useState<InvoiceSummary | null>(null);
   const [amount, setAmount] = useState('');
+  const [selectedBankId, setSelectedBankId] = useState('');
   const [bankName, setBankName] = useState('');
   const [transactionReference, setTransactionReference] = useState('');
   const [transferDate, setTransferDate] = useState('');
@@ -41,14 +181,16 @@ export default function CustomerInvoicesPage() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [invRes, banks] = await Promise.all([
+      const [invRes, banks, bkRes] = await Promise.all([
         fetchMyInvoices({ pageSize: 50 }),
         fetchCustomerBankAccounts(),
+        fetchMyBookings({ pageSize: 20 }),
       ]);
       setInvoices(invRes.items);
       setBankAccounts(banks);
+      setBookings(bkRes.items);
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Failed to load invoices.'));
+      notifyNavigationLoadError(err, 'Failed to load invoices.');
     } finally {
       setLoading(false);
     }
@@ -59,12 +201,26 @@ export default function CustomerInvoicesPage() {
   }, [loadAll]);
 
   const openPayModal = (inv: InvoiceSummary) => {
+    const defaultBank = bankAccounts[0];
     setPayInvoice(inv);
     setAmount(inv.balanceDue);
-    setBankName(bankAccounts[0]?.bankName ?? '');
+    setSelectedBankId(defaultBank ? defaultBank.id : 'OTHER');
+    setBankName(defaultBank ? defaultBank.bankName : '');
     setTransactionReference('');
     setTransferDate(new Date().toISOString().slice(0, 10));
     setReceiptFile(null);
+  };
+
+  const handleBankSelect = (value: string) => {
+    setSelectedBankId(value);
+    if (value === 'OTHER') {
+      setBankName('');
+      return;
+    }
+    const matched = bankAccounts.find((b) => b.id === value);
+    if (matched) {
+      setBankName(matched.bankName);
+    }
   };
 
   const handleSubmitClaim = async (e: React.FormEvent) => {
@@ -124,6 +280,23 @@ export default function CustomerInvoicesPage() {
     }
   };
 
+  const pendingBookings = bookings.filter(
+    (b) =>
+      b.status !== 'CANCELLED' &&
+      b.status !== 'REJECTED' &&
+      b.status !== 'COMPLETED' &&
+      !(b.invoices && b.invoices.some((inv) => inv.status !== 'VOID'))
+  );
+  const latestBooking = pendingBookings[0] ?? bookings[0];
+  const emptyInfo = latestBooking ? describeBookingInvoiceReadiness(latestBooking) : null;
+  const latestQuotation = latestBooking ? getVisibleQuotation(latestBooking) : null;
+  const latestContract = latestBooking ? getVisibleContract(latestBooking) : null;
+
+  const handleRefresh = () => {
+    clearApiReadCache();
+    void loadAll();
+  };
+
   return (
     <DashboardLayout>
       <div className="space-y-6">
@@ -181,124 +354,269 @@ export default function CustomerInvoicesPage() {
             Loading your invoices…
           </div>
         ) : invoices.length === 0 ? (
-          <EmptyState
-            icon={FileText}
-            title="No invoices issued yet"
-            description="Invoices will appear here once your booking is approved or your quotation is finalized."
-          />
-        ) : (
-          <div className="space-y-5">
-            {invoices.map((inv) => (
-              <div key={inv.id} className="studio-card p-6 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-4">
+          latestBooking && emptyInfo ? (
+            <div className="studio-card p-6 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
+                      emptyInfo.isWarning
+                        ? 'border-amber-200 bg-amber-50 text-amber-700'
+                        : 'border-slate-200 bg-slate-50 text-slate-600'
+                    }`}
+                  >
+                    {emptyInfo.isWarning ? (
+                      <AlertCircle className="h-5 w-5" />
+                    ) : (
+                      <FileText className="h-5 w-5" />
+                    )}
+                  </div>
                   <div>
-                    <div className="flex items-center gap-2.5">
-                      <h3 className="font-serif text-lg font-bold text-studio-navy">
-                        {inv.invoiceNumber}
-                      </h3>
-                      <StatusBadge status={inv.status} />
-                    </div>
-                    <p className="text-xs text-slate-500">
-                      Booking: {inv.booking?.bookingNumber ?? inv.bookingId}
+                    <h3 className="font-serif text-base font-bold text-studio-navy">
+                      {emptyInfo.title}
+                    </h3>
+                    <p className="mt-1 text-xs text-slate-600 max-w-2xl">
+                      {emptyInfo.message}
                     </p>
                   </div>
+                </div>
+                <StatusBadge status={latestBooking.status} />
+              </div>
 
-                  <div className="flex flex-wrap items-center gap-5 text-sm">
-                    <div>
-                      <p className="text-xs text-slate-500">Total</p>
-                      <p className="font-bold text-studio-navy">
-                        {inv.currencyCode} {inv.totalAmount}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-slate-500">Verified Paid</p>
-                      <p className="font-bold text-emerald-700">
-                        {inv.currencyCode} {inv.amountPaid}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-slate-500">Balance Due</p>
-                      <p className="font-bold text-brand-700">
-                        {inv.currencyCode} {inv.balanceDue}
-                      </p>
-                    </div>
-                    {Number(inv.balanceDue) > 0 && inv.status !== 'VOID' && (
-                      <button
-                        type="button"
-                        onClick={() => openPayModal(inv)}
-                        className="studio-btn-gold text-xs"
-                      >
-                        <Upload className="h-4 w-4" />
-                        Submit Bank Transfer
-                      </button>
-                    )}
+              <div className="space-y-3 rounded-xl border border-slate-100 bg-slate-50 px-4 py-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-4 text-slate-600">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-studio-navy">
+                      <CalendarDays className="h-3.5 w-3.5 text-brand-500" />
+                      {latestBooking.bookingNumber}
+                    </span>
+                    <span>
+                      {latestBooking.service?.name ?? 'Photography Service'}
+                      {latestBooking.package
+                        ? ` · ${latestBooking.package.name}`
+                        : latestBooking.bookingType === 'CUSTOM'
+                          ? ' · Custom Request'
+                          : ' · Standard Package'}
+                    </span>
+                    <span>
+                      Date: {new Date(latestBooking.requestedDate).toLocaleDateString()}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleRefresh}
+                      className="studio-btn-outline px-3 py-1.5 text-xs"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      Refresh
+                    </button>
+                    <Link
+                      to={`/customer/bookings?bookingId=${encodeURIComponent(latestBooking.id)}${
+                        latestQuotation ? `&quotationId=${encodeURIComponent(latestQuotation.id)}` : ''
+                      }`}
+                      className="studio-btn-gold px-3 py-1.5 text-xs"
+                    >
+                      {emptyInfo.actionLabel}
+                    </Link>
                   </div>
                 </div>
 
-                {/* Payment Submissions */}
-                {inv.payments && inv.payments.length > 0 && (
-                  <div className="border-t border-slate-100 pt-4 space-y-2">
-                    <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                      Payment Submissions
-                    </p>
-                    {inv.payments.map((p) => {
-                      const receipt =
-                        p.receipts?.find((r) => r.isCurrent) ?? p.receipts?.[0];
-                      return (
-                        <div
-                          key={p.id}
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3 text-xs"
-                        >
-                          <div>
-                            <p className="font-semibold text-studio-navy">
-                              {p.currencyCode} {p.amount} · {p.bankName} (Ref:{' '}
-                              <span className="font-mono">{p.transactionReference}</span>)
-                            </p>
-                            {p.rejectionReason && (
-                              <p className="mt-1 text-rose-700 font-medium">
-                                Admin Note: {p.rejectionReason}
-                              </p>
-                            )}
-                          </div>
+                {(latestBooking.bookingType === 'CUSTOM' ||
+                  latestQuotation !== null ||
+                  latestContract !== null ||
+                  latestBooking.status === 'AWAITING_CONTRACT') && (
+                  <div className="flex flex-wrap items-center gap-4 border-t border-slate-200/70 pt-2.5 text-[11px] text-slate-600">
+                    {(latestBooking.bookingType === 'CUSTOM' || latestQuotation !== null) && (
+                      <div className="inline-flex items-center gap-1.5">
+                        <span className="font-semibold text-slate-700">Quotation Status:</span>
+                        {latestQuotation ? (
+                          <>
+                            <span className="font-mono text-slate-600">
+                              {latestQuotation.quotationNumber}
+                            </span>
+                            <StatusBadge status={latestQuotation.status} />
+                          </>
+                        ) : (
+                          <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 font-medium text-slate-600">
+                            Not prepared yet
+                          </span>
+                        )}
+                      </div>
+                    )}
 
-                          <div className="flex items-center gap-2">
-                            <StatusBadge status={p.status} />
-                            {receipt && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  downloadProtectedFile(
-                                    `/payments/${p.id}/receipts/${receipt.id}/download`,
-                                    receipt.originalFilename
-                                  )
-                                }
-                                className="studio-btn-outline px-2.5 py-1 text-[11px]"
-                              >
-                                <Download className="h-3.5 w-3.5" />
-                                Receipt
-                              </button>
-                            )}
-                            {(p.status === 'PENDING_RECEIPT' ||
-                              p.status === 'REQUEST_RESUBMISSION') && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setResubmitPaymentId(p.id);
-                                  setReceiptFile(null);
-                                }}
-                                className="studio-btn-gold px-2.5 py-1 text-[11px]"
-                              >
-                                Upload Receipt
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
+                    {(latestContract !== null || latestBooking.status === 'AWAITING_CONTRACT') && (
+                      <div className="inline-flex items-center gap-1.5">
+                        <span className="font-semibold text-slate-700">Contract Status:</span>
+                        {latestContract ? (
+                          <>
+                            <span className="font-mono text-slate-600">
+                              {latestContract.contractNumber}
+                            </span>
+                            <StatusBadge status={latestContract.status} />
+                          </>
+                        ) : (
+                          <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 font-medium text-amber-800">
+                            Awaiting acceptance
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
-            ))}
+            </div>
+          ) : (
+            <EmptyState
+              icon={FileText}
+              title="No invoices issued yet"
+              description="Browse our photography services and submit a booking request. Your invoice will appear here automatically once approved."
+              action={
+                <Link to="/customer/services" className="studio-btn-gold text-xs">
+                  Browse Services
+                </Link>
+              }
+            />
+          )
+        ) : (
+          <div className="space-y-5">
+            {invoices.map((inv) => {
+              const serviceLabel = inv.booking?.service?.name ?? 'Photography Service';
+              const packageLabel = inv.booking?.package?.name
+                ? ` · ${inv.booking.package.name}`
+                : inv.booking?.bookingType === 'CUSTOM'
+                  ? ' · Custom Quotation'
+                  : '';
+              const depositText = inv.requiredDepositAmount
+                ? `${inv.currencyCode} ${inv.requiredDepositAmount}${inv.depositPercentage ? ` (${inv.depositPercentage}%)` : ''}`
+                : null;
+
+              return (
+                <div key={inv.id} className="studio-card p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <div className="flex items-center gap-2.5">
+                        <h3 className="font-serif text-lg font-bold text-studio-navy">
+                          {inv.invoiceNumber}
+                        </h3>
+                        <StatusBadge status={inv.status} />
+                      </div>
+                      <p className="mt-0.5 text-xs text-slate-600">
+                        Booking:{' '}
+                        <span className="font-semibold text-studio-navy">
+                          {inv.booking?.bookingNumber ?? inv.bookingId}
+                        </span>{' '}
+                        · {serviceLabel}
+                        {packageLabel}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-5 text-sm">
+                      <div>
+                        <p className="text-xs text-slate-500">Invoice Total</p>
+                        <p className="font-bold text-studio-navy">
+                          {inv.currencyCode} {inv.totalAmount}
+                        </p>
+                      </div>
+                      {depositText && (
+                        <div>
+                          <p className="text-xs text-slate-500">Required Deposit</p>
+                          <p className="font-semibold text-slate-700">{depositText}</p>
+                        </div>
+                      )}
+                      <div>
+                        <p className="text-xs text-slate-500">Verified Paid</p>
+                        <p className="font-bold text-emerald-700">
+                          {inv.currencyCode} {inv.amountPaid}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-slate-500">Balance Due</p>
+                        <p className="font-bold text-brand-700">
+                          {inv.currencyCode} {inv.balanceDue}
+                        </p>
+                      </div>
+                      {Number(inv.balanceDue) > 0 && inv.status !== 'VOID' && (
+                        <button
+                          type="button"
+                          onClick={() => openPayModal(inv)}
+                          className="studio-btn-gold text-xs"
+                        >
+                          <Upload className="h-4 w-4" />
+                          Submit Bank Transfer
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Payment Submissions */}
+                  {inv.payments && inv.payments.length > 0 && (
+                    <div className="border-t border-slate-100 pt-4 space-y-2">
+                      <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                        Payment Submissions
+                      </p>
+                      {inv.payments.map((p) => {
+                        const receipt =
+                          p.receipts?.find((r) => r.isCurrent) ?? p.receipts?.[0];
+                        return (
+                          <div
+                            key={p.id}
+                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3 text-xs"
+                          >
+                            <div>
+                              <p className="font-semibold text-studio-navy">
+                                {p.currencyCode} {p.amount} · {p.bankName} (Ref:{' '}
+                                <span className="font-mono">{p.transactionReference}</span>)
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-slate-500">
+                                Transfer Date: {new Date(p.transferDate).toLocaleDateString()}
+                              </p>
+                              {p.rejectionReason && (
+                                <p className="mt-1 text-rose-700 font-medium">
+                                  Admin Note: {p.rejectionReason}
+                                </p>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <StatusBadge status={p.status} />
+                              {receipt && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    downloadProtectedFile(
+                                      `/payments/${p.id}/receipts/${receipt.id}/download`,
+                                      receipt.originalFilename
+                                    )
+                                  }
+                                  className="studio-btn-outline px-2.5 py-1 text-[11px]"
+                                >
+                                  <Download className="h-3.5 w-3.5" />
+                                  Receipt
+                                </button>
+                              )}
+                              {(p.status === 'PENDING_RECEIPT' ||
+                                p.status === 'REQUEST_RESUBMISSION') && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setResubmitPaymentId(p.id);
+                                    setReceiptFile(null);
+                                  }}
+                                  className="studio-btn-gold px-2.5 py-1 text-[11px]"
+                                >
+                                  Upload Receipt
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
@@ -308,9 +626,33 @@ export default function CustomerInvoicesPage() {
         open={Boolean(payInvoice)}
         onClose={() => setPayInvoice(null)}
         title={`Submit Bank Transfer — ${payInvoice?.invoiceNumber ?? ''}`}
-        subtitle="Your invoice balance updates only after Admin verifies your transfer against bank records."
+        subtitle="Your submission stays UNDER_VERIFICATION and balances update only after Admin verifies the bank transaction."
       >
         <form onSubmit={handleSubmitClaim} className="space-y-4">
+          {payInvoice && (
+            <div className="grid grid-cols-3 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+              <div>
+                <p className="text-slate-500">Total Amount</p>
+                <p className="font-bold text-studio-navy">
+                  {payInvoice.currencyCode} {payInvoice.totalAmount}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-500">Required Deposit</p>
+                <p className="font-semibold text-slate-800">
+                  {payInvoice.currencyCode}{' '}
+                  {payInvoice.requiredDepositAmount ?? payInvoice.totalAmount}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-500">Balance Due</p>
+                <p className="font-bold text-brand-700">
+                  {payInvoice.currencyCode} {payInvoice.balanceDue}
+                </p>
+              </div>
+            </div>
+          )}
+
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-semibold text-slate-700">
@@ -344,16 +686,41 @@ export default function CustomerInvoicesPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-semibold text-slate-700">
-                Bank Name *
+                Studio Bank Account *
               </label>
-              <input
-                type="text"
-                required
-                value={bankName}
-                onChange={(e) => setBankName(e.target.value)}
-                placeholder="e.g., Commercial Bank of Ethiopia"
-                className="studio-input mt-1"
-              />
+              {bankAccounts.length > 0 ? (
+                <select
+                  value={selectedBankId}
+                  onChange={(e) => handleBankSelect(e.target.value)}
+                  className="studio-input mt-1"
+                >
+                  {bankAccounts.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.bankName} — {acc.accountNumber}
+                    </option>
+                  ))}
+                  <option value="OTHER">Other Bank (enter manually)</option>
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  required
+                  value={bankName}
+                  onChange={(e) => setBankName(e.target.value)}
+                  placeholder="e.g., Commercial Bank of Ethiopia"
+                  className="studio-input mt-1"
+                />
+              )}
+              {bankAccounts.length > 0 && selectedBankId === 'OTHER' && (
+                <input
+                  type="text"
+                  required
+                  value={bankName}
+                  onChange={(e) => setBankName(e.target.value)}
+                  placeholder="Enter bank name"
+                  className="studio-input mt-2"
+                />
+              )}
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700">
@@ -372,7 +739,7 @@ export default function CustomerInvoicesPage() {
 
           <div>
             <label className="block text-xs font-semibold text-slate-700">
-              Transfer Receipt (JPG, PNG, or PDF)
+              Transfer Receipt (JPG, PNG, WEBP, or PDF)
             </label>
             <input
               type="file"

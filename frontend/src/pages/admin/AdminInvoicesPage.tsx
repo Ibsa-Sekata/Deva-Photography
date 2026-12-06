@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { FileText, Loader2, Plus } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Eye, FileText, Loader2, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
@@ -16,6 +17,7 @@ export default function AdminInvoicesPage() {
   const [bookings, setBookings] = useState<BookingSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
+  const [selectedInvoice, setSelectedInvoice] = useState<InvoiceSummary | null>(null);
 
   const [bookingId, setBookingId] = useState('');
   const [subtotal, setSubtotal] = useState('');
@@ -99,7 +101,7 @@ export default function AdminInvoicesPage() {
           <EmptyState
             icon={FileText}
             title="No invoices issued yet"
-            description="Issue an invoice for an approved booking so the customer can submit a manual bank transfer receipt."
+            description="Invoices are automatically generated when standard bookings are approved or custom quotations are accepted, or can be issued manually."
           />
         ) : (
           <div className="studio-card overflow-hidden">
@@ -108,21 +110,41 @@ export default function AdminInvoicesPage() {
                 <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
                   <tr>
                     <th className="px-5 py-3.5">Invoice #</th>
-                    <th className="px-5 py-3.5">Booking</th>
+                    <th className="px-5 py-3.5">Customer</th>
+                    <th className="px-5 py-3.5">Booking &amp; Service</th>
                     <th className="px-5 py-3.5">Total</th>
                     <th className="px-5 py-3.5">Verified Paid</th>
                     <th className="px-5 py-3.5">Balance Due</th>
                     <th className="px-5 py-3.5">Status</th>
+                    <th className="px-5 py-3.5 text-right">Details</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
                   {invoices.map((inv) => (
                     <tr key={inv.id} className="hover:bg-slate-50/70">
-                      <td className="px-5 py-4 font-semibold text-studio-navy">
-                        {inv.invoiceNumber}
+                      <td className="px-5 py-4">
+                        <p className="font-semibold text-studio-navy">{inv.invoiceNumber}</p>
+                        <p className="text-[11px] text-slate-400">
+                          {inv.payments?.length ?? 0} payment claim
+                          {(inv.payments?.length ?? 0) === 1 ? '' : 's'}
+                        </p>
+                      </td>
+                      <td className="px-5 py-4">
+                        <p className="font-medium text-slate-800">
+                          {inv.booking?.customer?.user?.fullName ?? '—'}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {inv.booking?.customer?.user?.email ?? ''}
+                        </p>
                       </td>
                       <td className="px-5 py-4 text-xs text-slate-600">
-                        {inv.booking?.bookingNumber ?? inv.bookingId}
+                        <p className="font-semibold text-studio-navy">
+                          {inv.booking?.bookingNumber ?? inv.bookingId}
+                        </p>
+                        <p className="text-slate-500">
+                          {inv.booking?.service?.name ?? inv.booking?.bookingType ?? '—'}
+                          {inv.booking?.package ? ` · ${inv.booking.package.name}` : ''}
+                        </p>
                       </td>
                       <td className="px-5 py-4 font-medium">
                         {inv.currencyCode} {inv.totalAmount}
@@ -136,6 +158,16 @@ export default function AdminInvoicesPage() {
                       <td className="px-5 py-4">
                         <StatusBadge status={inv.status} />
                       </td>
+                      <td className="px-5 py-4 text-right">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedInvoice(inv)}
+                          className="studio-btn-outline px-3 py-1.5 text-xs"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          Inspect
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -144,6 +176,92 @@ export default function AdminInvoicesPage() {
           </div>
         )}
       </div>
+
+      {/* Inspect Invoice & Linked Payments Modal */}
+      <Modal
+        open={Boolean(selectedInvoice)}
+        onClose={() => setSelectedInvoice(null)}
+        title={`Invoice ${selectedInvoice?.invoiceNumber ?? ''}`}
+        subtitle={
+          selectedInvoice?.booking
+            ? `${selectedInvoice.booking.bookingNumber} · ${selectedInvoice.booking.customer?.user?.fullName ?? ''}`
+            : undefined
+        }
+        maxWidthClass="max-w-2xl"
+      >
+        {selectedInvoice && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-xs sm:grid-cols-4">
+              <div>
+                <p className="text-slate-500">Total Amount</p>
+                <p className="mt-0.5 font-bold text-studio-navy">
+                  {selectedInvoice.currencyCode} {selectedInvoice.totalAmount}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-500">Required Deposit</p>
+                <p className="mt-0.5 font-semibold text-slate-800">
+                  {selectedInvoice.currencyCode}{' '}
+                  {selectedInvoice.requiredDepositAmount ?? selectedInvoice.totalAmount}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-500">Verified Paid</p>
+                <p className="mt-0.5 font-bold text-emerald-700">
+                  {selectedInvoice.currencyCode} {selectedInvoice.amountPaid}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-500">Balance Due</p>
+                <p className="mt-0.5 font-bold text-brand-700">
+                  {selectedInvoice.currencyCode} {selectedInvoice.balanceDue}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Payment Submissions ({selectedInvoice.payments?.length ?? 0})
+                </p>
+                <Link
+                  to="/admin/payments"
+                  onClick={() => setSelectedInvoice(null)}
+                  className="text-xs font-semibold text-brand-600 hover:text-brand-700"
+                >
+                  Open Payment Verification →
+                </Link>
+              </div>
+
+              {!selectedInvoice.payments || selectedInvoice.payments.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-slate-200 p-4 text-xs text-slate-500 text-center">
+                  No bank transfer receipts submitted for this invoice yet.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                  {selectedInvoice.payments.map((p) => (
+                    <div
+                      key={p.id}
+                      className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs"
+                    >
+                      <div>
+                        <p className="font-semibold text-studio-navy">
+                          {p.currencyCode} {p.amount} · {p.bankName}
+                        </p>
+                        <p className="text-slate-500">
+                          Ref: <span className="font-mono">{p.transactionReference}</span> ·{' '}
+                          {new Date(p.transferDate).toLocaleDateString()}
+                        </p>
+                      </div>
+                      <StatusBadge status={p.status} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </Modal>
 
       <Modal
         open={modalOpen}

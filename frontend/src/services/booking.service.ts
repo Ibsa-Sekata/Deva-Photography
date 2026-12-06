@@ -100,6 +100,19 @@ export async function confirmAdminBooking(
 
 // ── Quotations & Contracts ────────────────────────────────────────────────────
 
+export async function fetchAdminQuotations(params?: {
+  status?: string;
+  bookingId?: string;
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<PaginatedResult<Quotation>> {
+  const res = await api.get<ApiResponse<PaginatedResult<Quotation>>>('/admin/quotations', {
+    params,
+  });
+  return res.data.data!;
+}
+
 export async function fetchBookingQuotations(bookingId: string): Promise<Quotation[]> {
   const res = await api.get<ApiResponse<{ quotations: Quotation[] }>>(
     `/bookings/${bookingId}/quotations`

@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { asyncHandler } from '../utils/asyncHandler';
 import * as qcService from '../services/quotationContract.service';
+import { ListAdminQuotationsQuery } from '../validators/quotationContract.validator';
 
 export const createQuotation = asyncHandler(async (req: Request, res: Response) => {
   const bookingId = req.params.bookingId as unknown as bigint;
@@ -31,6 +32,13 @@ export const sendQuotation = asyncHandler(async (req: Request, res: Response) =>
     message: 'Quotation sent to customer.',
     data: { quotation },
   });
+});
+
+export const listAdminQuotations = asyncHandler(async (req: Request, res: Response) => {
+  const result = await qcService.listAdminQuotations(
+    req.query as unknown as ListAdminQuotationsQuery
+  );
+  res.status(200).json({ success: true, data: result });
 });
 
 export const listBookingQuotations = asyncHandler(async (req: Request, res: Response) => {

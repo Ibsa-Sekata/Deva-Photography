@@ -126,6 +126,20 @@ export interface Quotation {
   respondedAt: string | null;
   createdAt: string;
   items: QuotationItem[];
+  booking?: {
+    id: string;
+    bookingNumber: string;
+    bookingType: 'STANDARD' | 'CUSTOM';
+    status: string;
+    requestedDate?: string;
+    service?: { id: string; name: string };
+    customer?: {
+      id: string;
+      user?: { id: string; fullName: string; email: string };
+    };
+    contract?: { id: string; contractNumber: string; status: string } | null;
+    invoices?: Array<{ id: string; invoiceNumber: string; status: string; totalAmount: string }>;
+  };
 }
 
 export interface Contract {
@@ -199,6 +213,8 @@ export interface InvoiceSummary {
   totalAmount: string;
   amountPaid: string;
   balanceDue: string;
+  depositPercentage?: string;
+  requiredDepositAmount?: string;
   currencyCode: string;
   dueDate: string | null;
   status: string;
@@ -208,6 +224,13 @@ export interface InvoiceSummary {
     bookingNumber: string;
     status: string;
     bookingType: string;
+    requestedDate?: string;
+    service?: { id: string; name: string };
+    package?: { id: string; name: string; price: string } | null;
+    customer?: {
+      id: string;
+      user?: { id: string; fullName: string; email: string };
+    };
   };
   payments?: PaymentSummary[];
 }

@@ -208,6 +208,17 @@ describe('Phase 5 — Customer Feedback & Notifications Center', () => {
       await prisma.photographyJob.deleteMany({ where: { id: { in: createdJobIds } } });
     }
     if (createdBookingIds.length > 0) {
+      const bookingInvoices = await prisma.invoice.findMany({
+        where: { bookingId: { in: createdBookingIds } },
+        select: { id: true },
+      });
+      const invoiceIds = bookingInvoices.map((i) => i.id);
+      if (invoiceIds.length > 0) {
+        await prisma.notification.deleteMany({
+          where: { relatedEntityId: { in: invoiceIds } },
+        });
+        await prisma.invoice.deleteMany({ where: { id: { in: invoiceIds } } });
+      }
       await prisma.booking.deleteMany({ where: { id: { in: createdBookingIds } } });
     }
     if (createdPackageId) {

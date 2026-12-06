@@ -103,7 +103,13 @@ export default function AdminBookingsPage() {
         ...(decision === 'REQUEST_CHANGES' && { notes: decisionNote }),
       });
       setSelected(updated);
-      toast.success(`Booking decision (${decision}) saved.`);
+      if (decision === 'APPROVE' && updated.invoices && updated.invoices.length > 0) {
+        toast.success(
+          `Booking approved and invoice ${updated.invoices[0].invoiceNumber} issued to customer.`
+        );
+      } else {
+        toast.success(`Booking decision (${decision}) saved.`);
+      }
       await loadBookings();
     } catch (err) {
       toast.error(getApiErrorMessage(err));
@@ -287,6 +293,29 @@ export default function AdminBookingsPage() {
                   Customer Requirements
                 </p>
                 <p className="mt-1 text-slate-700">{selected.customerRequirements}</p>
+              </div>
+            )}
+
+            {selected.invoices && selected.invoices.length > 0 && (
+              <div className="rounded-xl border border-slate-200 p-3.5 space-y-2 text-xs">
+                <p className="font-bold uppercase tracking-wider text-slate-400">
+                  Linked Invoices
+                </p>
+                {selected.invoices.map((inv) => (
+                  <div
+                    key={inv.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2"
+                  >
+                    <div>
+                      <p className="font-semibold text-studio-navy">{inv.invoiceNumber}</p>
+                      <p className="text-slate-500">
+                        Total: {inv.currencyCode} {inv.totalAmount} · Paid: {inv.currencyCode}{' '}
+                        {inv.amountPaid} · Due: {inv.currencyCode} {inv.balanceDue}
+                      </p>
+                    </div>
+                    <StatusBadge status={inv.status} />
+                  </div>
+                ))}
               </div>
             )}
 

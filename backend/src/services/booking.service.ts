@@ -11,6 +11,7 @@ import {
   ListBookingsQuery,
 } from '../validators/booking.validator';
 import { recordAuditLog } from './audit.service';
+import { createInvoiceInTx } from './billingPayment.service';
 import {
   notifyActiveAdmins,
   notifyActiveJobPhotographer,
@@ -121,6 +122,23 @@ const bookingInclude = {
   },
   photographyJob: true,
 };
+
+function sanitizeBookingForCustomer<
+  T extends {
+    quotations?: Array<{ status: string }>;
+    contract?: { status: string } | null;
+  },
+>(booking: T): T {
+  return {
+    ...booking,
+    ...(Array.isArray(booking.quotations)
+      ? { quotations: booking.quotations.filter((q) => q.status !== 'DRAFT') }
+      : {}),
+    ...(booking.contract && booking.contract.status === 'DRAFT'
+      ? { contract: null }
+      : {}),
+  };
+}
 
 export async function createCustomerBooking(input: {
   userId: bigint;
@@ -243,7 +261,7 @@ export async function listCustomerBookings(userId: bigint, query: ListBookingsQu
   ]);
 
   return serializeData({
-    items,
+    items: items.map(sanitizeBookingForCustomer),
     pagination: {
       total,
       page: query.page,
@@ -267,7 +285,7 @@ export async function getCustomerBookingById(userId: bigint, bookingId: bigint) 
     throw AppError.forbidden('You do not have access to this booking.', 'FORBIDDEN');
   }
 
-  return serializeData(booking);
+  return serializeData(sanitizeBookingForCustomer(booking));
 }
 
 export async function submitCustomerBooking(input: {
@@ -428,7 +446,7 @@ export async function listAdminBookings(query: ListBookingsQuery) {
   ]);
 
   return serializeData({
-    items,
+    items: items.map(sanitizeBookingForCustomer),
     pagination: {
       total,
       page: query.page,
@@ -475,7 +493,7 @@ export async function decideBookingByAdmin(input: {
 
     assertValidBookingTransition(booking.status, targetStatus);
 
-    const saved = await tx.booking.update({
+    await tx.booking.update({
       where: { id: booking.id },
       data: {
         status: targetStatus,
@@ -485,6 +503,30 @@ export async function decideBookingByAdmin(input: {
           input.data.decision === 'REJECT' ? input.data.rejectionReason ?? null : null,
         rescheduleCancelNotes: input.data.notes ?? booking.rescheduleCancelNotes,
       },
+    });
+
+    // Automatically generate an ISSUED invoice for approved STANDARD bookings
+    // (transactional & idempotent; never silently confirms the booking, and
+    // never creates a standard-price invoice for CUSTOM quotation bookings).
+    let generatedInvoiceResult:
+      | Awaited<ReturnType<typeof createInvoiceInTx>>
+      | null = null;
+    if (
+      input.data.decision === 'APPROVE' &&
+      booking.bookingType === BookingType.STANDARD
+    ) {
+      generatedInvoiceResult = await createInvoiceInTx({
+        tx,
+        actorUserId: input.adminUserId,
+        bookingId: booking.id,
+        issueImmediately: true,
+        advanceBookingStatus: false,
+        ipAddress: input.ipAddress,
+      });
+    }
+
+    const saved = await tx.booking.findUniqueOrThrow({
+      where: { id: booking.id },
       include: bookingInclude,
     });
 
@@ -498,16 +540,25 @@ export async function decideBookingByAdmin(input: {
         status: saved.status,
         rejectionReason: saved.rejectionReason,
         notes: input.data.notes ?? null,
+        ...(generatedInvoiceResult && {
+          invoiceNumber: generatedInvoiceResult.invoice.invoiceNumber,
+        }),
       },
       ipAddress: input.ipAddress,
       tx,
     });
 
-    return { saved, customerUserId: booking.customer.userId };
+    return {
+      saved,
+      customerUserId: booking.customer.userId,
+      generatedInvoiceResult,
+    };
   });
 
   const decisionMessages: Record<string, string> = {
-    APPROVED: `Great news! Your booking ${updated.saved.bookingNumber} has been approved.`,
+    APPROVED: updated.generatedInvoiceResult
+      ? `Great news! Your booking ${updated.saved.bookingNumber} has been approved and invoice ${updated.generatedInvoiceResult.invoice.invoiceNumber} is ready for payment.`
+      : `Great news! Your booking ${updated.saved.bookingNumber} has been approved.`,
     AWAITING_QUOTATION: `Your custom booking ${updated.saved.bookingNumber} is approved for quotation preparation.`,
     CHANGES_REQUESTED: `Studio Admin requested updates for booking ${updated.saved.bookingNumber}${input.data.notes ? `: ${input.data.notes}` : '.'}`,
     REJECTED: `Your booking ${updated.saved.bookingNumber} could not be accepted${updated.saved.rejectionReason ? `: ${updated.saved.rejectionReason}` : '.'}`,
@@ -525,6 +576,19 @@ export async function decideBookingByAdmin(input: {
       relatedEntityId: updated.saved.id,
       eventKey: `BOOKING_DECISION:${updated.saved.id}:${updated.saved.status}:${updated.saved.updatedAt.getTime()}`,
     },
+    ...(updated.generatedInvoiceResult?.justIssued
+      ? [
+          {
+            userId: updated.customerUserId,
+            title: `Invoice ${updated.generatedInvoiceResult.invoice.invoiceNumber} Issued`,
+            message: `Invoice ${updated.generatedInvoiceResult.invoice.invoiceNumber} for ${updated.generatedInvoiceResult.invoice.totalAmount.toFixed(2)} ${updated.generatedInvoiceResult.invoice.currencyCode} is ready for bank transfer payment.`,
+            type: 'PAYMENT',
+            relatedEntityType: 'invoices',
+            relatedEntityId: updated.generatedInvoiceResult.invoice.id,
+            eventKey: `INVOICE_ISSUED:${updated.generatedInvoiceResult.invoice.id}`,
+          },
+        ]
+      : []),
   ]);
 
   return serializeData(updated.saved);

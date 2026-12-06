@@ -1,5 +1,6 @@
 import {
   BookingStatus,
+  BookingType,
   ContractStatus,
   Prisma,
   QuotationStatus,
@@ -11,11 +12,13 @@ import { generateReferenceCode } from '../utils/refCode';
 import { serializeData } from '../utils/serializer';
 import {
   CreateQuotationInput,
+  ListAdminQuotationsQuery,
   RespondContractInput,
   RespondQuotationInput,
   UpsertContractInput,
 } from '../validators/quotationContract.validator';
 import { recordAuditLog } from './audit.service';
+import { createInvoiceInTx } from './billingPayment.service';
 import {
   notifyActiveAdmins,
   requireCustomerProfileId,
@@ -220,6 +223,77 @@ export async function sendQuotation(input: {
   return serializeData(updated.saved);
 }
 
+export async function listAdminQuotations(query: ListAdminQuotationsQuery) {
+  const search = query.search?.trim();
+  const where: Prisma.QuotationWhereInput = {
+    ...(query.status && { status: query.status }),
+    ...(query.bookingId && { bookingId: query.bookingId }),
+    ...(search && {
+      OR: [
+        { quotationNumber: { contains: search, mode: 'insensitive' } },
+        { booking: { bookingNumber: { contains: search, mode: 'insensitive' } } },
+        {
+          booking: {
+            customer: { user: { fullName: { contains: search, mode: 'insensitive' } } },
+          },
+        },
+        {
+          booking: {
+            customer: { user: { email: { contains: search, mode: 'insensitive' } } },
+          },
+        },
+      ],
+    }),
+  };
+
+  const skip = (query.page - 1) * query.pageSize;
+  const [items, total] = await Promise.all([
+    prisma.quotation.findMany({
+      where,
+      include: {
+        items: true,
+        booking: {
+          select: {
+            id: true,
+            bookingNumber: true,
+            bookingType: true,
+            status: true,
+            requestedDate: true,
+            service: { select: { id: true, name: true } },
+            customer: {
+              select: {
+                id: true,
+                user: { select: { id: true, fullName: true, email: true } },
+              },
+            },
+            contract: {
+              select: { id: true, contractNumber: true, status: true },
+            },
+            invoices: {
+              select: { id: true, invoiceNumber: true, status: true, totalAmount: true },
+              orderBy: { createdAt: 'desc' },
+            },
+          },
+        },
+      },
+      orderBy: [{ createdAt: 'desc' }, { versionNumber: 'desc' }],
+      skip,
+      take: query.pageSize,
+    }),
+    prisma.quotation.count({ where }),
+  ]);
+
+  return serializeData({
+    items,
+    pagination: {
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      totalPages: Math.ceil(total / query.pageSize) || 1,
+    },
+  });
+}
+
 export async function listBookingQuotations(input: {
   userId: bigint;
   role: UserRole;
@@ -265,7 +339,10 @@ export async function respondToQuotation(input: {
   const updated = await prisma.$transaction(async (tx) => {
     const quotation = await tx.quotation.findUnique({
       where: { id: input.quotationId },
-      include: { booking: true, items: true },
+      include: {
+        booking: { include: { contract: true } },
+        items: true,
+      },
     });
     if (!quotation) {
       throw AppError.notFound('Quotation not found.', 'QUOTATION_NOT_FOUND');
@@ -315,6 +392,27 @@ export async function respondToQuotation(input: {
       data: { status: nextBookingStatus },
     });
 
+    // When a quotation is accepted and no unaccepted contract is blocking it,
+    // generate the quotation-priced invoice immediately (keeping booking status at
+    // QUOTATION_ACCEPTED so optional contract creation can still proceed).
+    let generatedInvoiceResult:
+      | Awaited<ReturnType<typeof createInvoiceInTx>>
+      | null = null;
+    if (
+      input.data.decision === 'ACCEPT' &&
+      (!quotation.booking.contract ||
+        quotation.booking.contract.status === ContractStatus.ACCEPTED)
+    ) {
+      generatedInvoiceResult = await createInvoiceInTx({
+        tx,
+        actorUserId: quotation.preparedBy,
+        bookingId: quotation.bookingId,
+        issueImmediately: true,
+        advanceBookingStatus: false,
+        ipAddress: input.ipAddress,
+      });
+    }
+
     await recordAuditLog({
       userId: input.userId,
       action:
@@ -322,12 +420,21 @@ export async function respondToQuotation(input: {
       entityType: 'quotations',
       entityId: quotation.id,
       oldValues: { status: quotation.status },
-      newValues: { status: nextQuoteStatus },
+      newValues: {
+        status: nextQuoteStatus,
+        ...(generatedInvoiceResult && {
+          invoiceNumber: generatedInvoiceResult.invoice.invoiceNumber,
+        }),
+      },
       ipAddress: input.ipAddress,
       tx,
     });
 
-    return { saved, bookingNumber: quotation.booking.bookingNumber };
+    return {
+      saved,
+      bookingNumber: quotation.booking.bookingNumber,
+      generatedInvoiceResult,
+    };
   });
 
   await safeDispatchNotifications([
@@ -340,6 +447,19 @@ export async function respondToQuotation(input: {
       relatedEntityId: updated.saved.id,
       eventKey: `QUOTATION_CUST_RESP:${updated.saved.id}:${updated.saved.status}`,
     },
+    ...(updated.generatedInvoiceResult?.justIssued
+      ? [
+          {
+            userId: input.userId,
+            title: `Invoice ${updated.generatedInvoiceResult.invoice.invoiceNumber} Issued`,
+            message: `Invoice ${updated.generatedInvoiceResult.invoice.invoiceNumber} for ${updated.generatedInvoiceResult.invoice.totalAmount.toFixed(2)} ${updated.generatedInvoiceResult.invoice.currencyCode} is ready for bank transfer payment.`,
+            type: 'PAYMENT',
+            relatedEntityType: 'invoices',
+            relatedEntityId: updated.generatedInvoiceResult.invoice.id,
+            eventKey: `INVOICE_ISSUED:${updated.generatedInvoiceResult.invoice.id}`,
+          },
+        ]
+      : []),
   ]);
 
   await notifyActiveAdmins({
@@ -545,7 +665,16 @@ export async function respondToContract(input: {
   const updated = await prisma.$transaction(async (tx) => {
     const contract = await tx.contract.findUnique({
       where: { id: input.contractId },
-      include: { booking: true },
+      include: {
+        booking: {
+          include: {
+            quotations: {
+              where: { status: QuotationStatus.ACCEPTED },
+              take: 1,
+            },
+          },
+        },
+      },
     });
     if (!contract) {
       throw AppError.notFound('Contract not found.', 'CONTRACT_NOT_FOUND');
@@ -583,6 +712,24 @@ export async function respondToContract(input: {
       });
     }
 
+    let generatedInvoiceResult:
+      | Awaited<ReturnType<typeof createInvoiceInTx>>
+      | null = null;
+    if (
+      input.data.decision === 'ACCEPT' &&
+      (contract.booking.bookingType === BookingType.STANDARD ||
+        contract.booking.quotations.length > 0)
+    ) {
+      generatedInvoiceResult = await createInvoiceInTx({
+        tx,
+        actorUserId: contract.createdBy,
+        bookingId: contract.bookingId,
+        issueImmediately: true,
+        advanceBookingStatus: true,
+        ipAddress: input.ipAddress,
+      });
+    }
+
     await recordAuditLog({
       userId: input.userId,
       action:
@@ -590,13 +737,36 @@ export async function respondToContract(input: {
       entityType: 'contracts',
       entityId: contract.id,
       oldValues: { status: contract.status },
-      newValues: { status: nextStatus },
+      newValues: {
+        status: nextStatus,
+        ...(generatedInvoiceResult && {
+          invoiceNumber: generatedInvoiceResult.invoice.invoiceNumber,
+        }),
+      },
       ipAddress: input.ipAddress,
       tx,
     });
 
-    return { saved, bookingNumber: contract.booking.bookingNumber };
+    return {
+      saved,
+      bookingNumber: contract.booking.bookingNumber,
+      generatedInvoiceResult,
+    };
   });
+
+  if (updated.generatedInvoiceResult?.justIssued) {
+    await safeDispatchNotifications([
+      {
+        userId: input.userId,
+        title: `Invoice ${updated.generatedInvoiceResult.invoice.invoiceNumber} Issued`,
+        message: `Invoice ${updated.generatedInvoiceResult.invoice.invoiceNumber} for ${updated.generatedInvoiceResult.invoice.totalAmount.toFixed(2)} ${updated.generatedInvoiceResult.invoice.currencyCode} is ready for bank transfer payment.`,
+        type: 'PAYMENT',
+        relatedEntityType: 'invoices',
+        relatedEntityId: updated.generatedInvoiceResult.invoice.id,
+        eventKey: `INVOICE_ISSUED:${updated.generatedInvoiceResult.invoice.id}`,
+      },
+    ]);
+  }
 
   await notifyActiveAdmins({
     title: `Contract ${updated.saved.contractNumber} ${updated.saved.status}`,

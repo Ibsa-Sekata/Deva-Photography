@@ -1,5 +1,6 @@
 import {
   BookingStatus,
+  BookingType,
   InvoiceStatus,
   PaymentMethod,
   PaymentStatus,
@@ -33,6 +34,15 @@ const invoiceInclude = {
       customerId: true,
       status: true,
       bookingType: true,
+      requestedDate: true,
+      service: { select: { id: true, name: true } },
+      package: { select: { id: true, name: true, price: true } },
+      customer: {
+        select: {
+          id: true,
+          user: { select: { id: true, fullName: true, email: true } },
+        },
+      },
     },
   },
   payments: {
@@ -44,87 +54,92 @@ const invoiceInclude = {
   },
 };
 
-export async function createInvoiceForBooking(input: {
-  adminUserId: bigint;
+function enrichInvoiceWithDeposit<T extends { totalAmount: Prisma.Decimal }>(
+  invoice: T,
+  depositPercentage: Prisma.Decimal
+) {
+  const requiredDepositAmount = invoice.totalAmount
+    .mul(depositPercentage)
+    .div(100)
+    .toDecimalPlaces(2);
+
+  return {
+    ...invoice,
+    depositPercentage,
+    requiredDepositAmount,
+  };
+}
+
+export interface CreateInvoiceInTxInput {
+  tx: Prisma.TransactionClient;
+  actorUserId: bigint;
   bookingId: bigint;
-  data: CreateInvoiceInput;
+  subtotal?: number;
+  discountAmount?: number;
+  taxAmount?: number;
+  dueDate?: string | null;
+  issueImmediately?: boolean;
+  advanceBookingStatus?: boolean;
   ipAddress?: string;
-}) {
-  const created = await prisma.$transaction(async (tx) => {
-    const booking = await tx.booking.findUnique({
-      where: { id: input.bookingId },
-      include: {
-        customer: true,
-        package: true,
-        quotations: {
-          where: { status: 'ACCEPTED' },
-          orderBy: { versionNumber: 'desc' },
-          take: 1,
-        },
+}
+
+/**
+ * Transaction-safe, idempotent invoice creation for a booking.
+ * Locks the parent booking row (`FOR UPDATE`) so concurrent approval or invoice
+ * requests cannot create duplicate active invoices for the same booking.
+ */
+export async function createInvoiceInTx(input: CreateInvoiceInTxInput) {
+  const { tx } = input;
+  const issueImmediately = input.issueImmediately ?? true;
+  const advanceBookingStatus = input.advanceBookingStatus ?? true;
+
+  await tx.$queryRaw`SELECT id FROM "bookings" WHERE id = ${input.bookingId} FOR UPDATE`;
+
+  const booking = await tx.booking.findUnique({
+    where: { id: input.bookingId },
+    include: {
+      customer: true,
+      service: true,
+      package: true,
+      quotations: {
+        where: { status: 'ACCEPTED' },
+        orderBy: { versionNumber: 'desc' },
+        take: 1,
       },
-    });
-
-    if (!booking) {
-      throw AppError.notFound('Booking not found.', 'BOOKING_NOT_FOUND');
-    }
-
-    const settings = await tx.studioSetting.findFirst({ orderBy: { id: 'asc' } });
-    const currencyCode = settings?.currencyCode ?? 'ETB';
-
-    let subtotal: Prisma.Decimal;
-    let discountAmount = new Prisma.Decimal(input.data.discountAmount.toFixed(2));
-    let taxAmount = new Prisma.Decimal(input.data.taxAmount.toFixed(2));
-
-    if (input.data.subtotal !== undefined) {
-      subtotal = new Prisma.Decimal(input.data.subtotal.toFixed(2));
-    } else if (booking.quotations.length > 0) {
-      const acceptedQuote = booking.quotations[0];
-      subtotal = acceptedQuote.subtotal;
-      discountAmount = acceptedQuote.discountAmount;
-      taxAmount = acceptedQuote.taxAmount;
-    } else if (booking.package) {
-      subtotal = booking.package.price;
-    } else {
-      throw AppError.badRequest(
-        'Invoice subtotal is required when no package or accepted quotation is present.',
-        'INVOICE_SUBTOTAL_REQUIRED'
-      );
-    }
-
-    const totalAmount = subtotal.minus(discountAmount).plus(taxAmount).toDecimalPlaces(2);
-    if (totalAmount.lt(0)) {
-      throw AppError.badRequest(
-        'Invoice total amount cannot be negative.',
-        'INVALID_INVOICE_TOTAL'
-      );
-    }
-
-    const status = input.data.issueImmediately
-      ? InvoiceStatus.ISSUED
-      : InvoiceStatus.DRAFT;
-
-    const invoice = await tx.invoice.create({
-      data: {
-        bookingId: booking.id,
-        invoiceNumber: generateReferenceCode('INV'),
-        subtotal,
-        discountAmount,
-        taxAmount,
-        totalAmount,
-        amountPaid: new Prisma.Decimal(0),
-        balanceDue: totalAmount,
-        currencyCode,
-        dueDate: input.data.dueDate
-          ? new Date(`${input.data.dueDate}T00:00:00.000Z`)
-          : null,
-        status,
-        issuedBy: input.adminUserId,
+      invoices: {
+        where: { status: { not: InvoiceStatus.VOID } },
+        orderBy: { createdAt: 'desc' },
+        include: invoiceInclude,
       },
-      include: invoiceInclude,
-    });
+    },
+  });
+
+  if (!booking) {
+    throw AppError.notFound('Booking not found.', 'BOOKING_NOT_FOUND');
+  }
+
+  const settings = await tx.studioSetting.findFirst({ orderBy: { id: 'asc' } });
+  const currencyCode = settings?.currencyCode ?? 'ETB';
+  const depositPercentage = settings?.depositPercentage ?? new Prisma.Decimal('30.00');
+
+  // Guard against duplicate active invoices for the same booking
+  const existingActive = booking.invoices[0];
+  if (existingActive) {
+    let resolvedInvoice = existingActive;
+    let promotedToIssued = false;
+
+    if (issueImmediately && existingActive.status === InvoiceStatus.DRAFT) {
+      resolvedInvoice = await tx.invoice.update({
+        where: { id: existingActive.id },
+        data: { status: InvoiceStatus.ISSUED },
+        include: invoiceInclude,
+      });
+      promotedToIssued = true;
+    }
 
     if (
-      input.data.issueImmediately &&
+      issueImmediately &&
+      advanceBookingStatus &&
       (booking.status === BookingStatus.APPROVED ||
         booking.status === BookingStatus.QUOTATION_ACCEPTED ||
         booking.status === BookingStatus.AWAITING_CONTRACT)
@@ -135,28 +150,127 @@ export async function createInvoiceForBooking(input: {
       });
     }
 
-    await recordAuditLog({
-      userId: input.adminUserId,
-      action: 'INVOICE_CREATED',
-      entityType: 'invoices',
-      entityId: invoice.id,
-      newValues: {
-        bookingId: booking.id,
-        invoiceNumber: invoice.invoiceNumber,
-        totalAmount: invoice.totalAmount,
-        status: invoice.status,
-      },
-      ipAddress: input.ipAddress,
-      tx,
-    });
-
     return {
-      invoice,
+      invoice: enrichInvoiceWithDeposit(resolvedInvoice, depositPercentage),
       customerUserId: booking.customer.userId,
+      justIssued: promotedToIssued,
+      createdNew: false,
     };
+  }
+
+  let subtotal: Prisma.Decimal;
+  let discountAmount = new Prisma.Decimal((input.discountAmount ?? 0).toFixed(2));
+  let taxAmount = new Prisma.Decimal((input.taxAmount ?? 0).toFixed(2));
+
+  if (input.subtotal !== undefined) {
+    subtotal = new Prisma.Decimal(input.subtotal.toFixed(2));
+  } else if (booking.quotations.length > 0) {
+    const acceptedQuote = booking.quotations[0];
+    subtotal = acceptedQuote.subtotal;
+    discountAmount = acceptedQuote.discountAmount;
+    taxAmount = acceptedQuote.taxAmount;
+  } else if (booking.bookingType === BookingType.CUSTOM) {
+    throw AppError.badRequest(
+      'Custom bookings require an accepted quotation before generating an invoice.',
+      'QUOTATION_REQUIRED'
+    );
+  } else if (booking.package) {
+    subtotal = booking.package.price;
+  } else if (booking.service.basePrice !== null) {
+    subtotal = booking.service.basePrice;
+  } else {
+    throw AppError.badRequest(
+      'Invoice subtotal is required when no package, base service price, or accepted quotation is present.',
+      'INVOICE_SUBTOTAL_REQUIRED'
+    );
+  }
+
+  const totalAmount = subtotal.minus(discountAmount).plus(taxAmount).toDecimalPlaces(2);
+  if (totalAmount.lt(0)) {
+    throw AppError.badRequest(
+      'Invoice total amount cannot be negative.',
+      'INVALID_INVOICE_TOTAL'
+    );
+  }
+
+  const status = issueImmediately ? InvoiceStatus.ISSUED : InvoiceStatus.DRAFT;
+
+  const invoice = await tx.invoice.create({
+    data: {
+      bookingId: booking.id,
+      invoiceNumber: generateReferenceCode('INV'),
+      subtotal,
+      discountAmount,
+      taxAmount,
+      totalAmount,
+      amountPaid: new Prisma.Decimal(0),
+      balanceDue: totalAmount,
+      currencyCode,
+      dueDate: input.dueDate ? new Date(`${input.dueDate}T00:00:00.000Z`) : null,
+      status,
+      issuedBy: input.actorUserId,
+    },
+    include: invoiceInclude,
   });
 
-  if (input.data.issueImmediately) {
+  if (
+    issueImmediately &&
+    advanceBookingStatus &&
+    (booking.status === BookingStatus.APPROVED ||
+      booking.status === BookingStatus.QUOTATION_ACCEPTED ||
+      booking.status === BookingStatus.AWAITING_CONTRACT)
+  ) {
+    await tx.booking.update({
+      where: { id: booking.id },
+      data: { status: BookingStatus.AWAITING_PAYMENT },
+    });
+  }
+
+  await recordAuditLog({
+    userId: input.actorUserId,
+    action: 'INVOICE_CREATED',
+    entityType: 'invoices',
+    entityId: invoice.id,
+    newValues: {
+      bookingId: booking.id,
+      invoiceNumber: invoice.invoiceNumber,
+      totalAmount: invoice.totalAmount,
+      status: invoice.status,
+    },
+    ipAddress: input.ipAddress,
+    tx,
+  });
+
+  return {
+    invoice: enrichInvoiceWithDeposit(invoice, depositPercentage),
+    customerUserId: booking.customer.userId,
+    justIssued: status === InvoiceStatus.ISSUED,
+    createdNew: true,
+  };
+}
+
+export async function createInvoiceForBooking(input: {
+  adminUserId: bigint;
+  bookingId: bigint;
+  data: CreateInvoiceInput;
+  ipAddress?: string;
+}) {
+  const created = await prisma.$transaction((tx) =>
+    createInvoiceInTx({
+      tx,
+      actorUserId: input.adminUserId,
+      bookingId: input.bookingId,
+      subtotal: input.data.subtotal,
+      discountAmount: input.data.discountAmount,
+      taxAmount: input.data.taxAmount,
+      dueDate: input.data.dueDate,
+      issueImmediately: input.data.issueImmediately,
+      advanceBookingStatus: true,
+      ipAddress: input.ipAddress,
+    })
+  );
+
+  if (created.justIssued) {
     await safeDispatchNotifications([
       {
         userId: created.customerUserId,
@@ -181,7 +295,7 @@ export async function listCustomerInvoices(userId: bigint, query: ListInvoicesQu
   };
 
   const skip = (query.page - 1) * query.pageSize;
-  const [items, total] = await Promise.all([
+  const [items, total, settings] = await Promise.all([
     prisma.invoice.findMany({
       where,
       include: invoiceInclude,
@@ -190,10 +304,13 @@ export async function listCustomerInvoices(userId: bigint, query: ListInvoicesQu
       take: query.pageSize,
     }),
     prisma.invoice.count({ where }),
+    prisma.studioSetting.findFirst({ orderBy: { id: 'asc' }, select: { depositPercentage: true } }),
   ]);
 
+  const depositPct = settings?.depositPercentage ?? new Prisma.Decimal('30.00');
+
   return serializeData({
-    items,
+    items: items.map((inv) => enrichInvoiceWithDeposit(inv, depositPct)),
     pagination: {
       total,
       page: query.page,
@@ -205,10 +322,13 @@ export async function listCustomerInvoices(userId: bigint, query: ListInvoicesQu
 
 export async function getCustomerInvoiceById(userId: bigint, invoiceId: bigint) {
   const customerId = await requireCustomerProfileId(userId);
-  const invoice = await prisma.invoice.findUnique({
-    where: { id: invoiceId },
-    include: invoiceInclude,
-  });
+  const [invoice, settings] = await Promise.all([
+    prisma.invoice.findUnique({
+      where: { id: invoiceId },
+      include: invoiceInclude,
+    }),
+    prisma.studioSetting.findFirst({ orderBy: { id: 'asc' }, select: { depositPercentage: true } }),
+  ]);
 
   if (!invoice) {
     throw AppError.notFound('Invoice not found.', 'INVOICE_NOT_FOUND');
@@ -220,7 +340,8 @@ export async function getCustomerInvoiceById(userId: bigint, invoiceId: bigint) 
     throw AppError.notFound('Invoice not found.', 'INVOICE_NOT_FOUND');
   }
 
-  return serializeData(invoice);
+  const depositPct = settings?.depositPercentage ?? new Prisma.Decimal('30.00');
+  return serializeData(enrichInvoiceWithDeposit(invoice, depositPct));
 }
 
 export async function listAdminInvoices(query: ListInvoicesQuery) {
@@ -229,7 +350,7 @@ export async function listAdminInvoices(query: ListInvoicesQuery) {
   };
 
   const skip = (query.page - 1) * query.pageSize;
-  const [items, total] = await Promise.all([
+  const [items, total, settings] = await Promise.all([
     prisma.invoice.findMany({
       where,
       include: invoiceInclude,
@@ -238,10 +359,13 @@ export async function listAdminInvoices(query: ListInvoicesQuery) {
       take: query.pageSize,
     }),
     prisma.invoice.count({ where }),
+    prisma.studioSetting.findFirst({ orderBy: { id: 'asc' }, select: { depositPercentage: true } }),
   ]);
 
+  const depositPct = settings?.depositPercentage ?? new Prisma.Decimal('30.00');
+
   return serializeData({
-    items,
+    items: items.map((inv) => enrichInvoiceWithDeposit(inv, depositPct)),
     pagination: {
       total,
       page: query.page,
@@ -252,14 +376,18 @@ export async function listAdminInvoices(query: ListInvoicesQuery) {
 }
 
 export async function getAdminInvoiceById(invoiceId: bigint) {
-  const invoice = await prisma.invoice.findUnique({
-    where: { id: invoiceId },
-    include: invoiceInclude,
-  });
+  const [invoice, settings] = await Promise.all([
+    prisma.invoice.findUnique({
+      where: { id: invoiceId },
+      include: invoiceInclude,
+    }),
+    prisma.studioSetting.findFirst({ orderBy: { id: 'asc' }, select: { depositPercentage: true } }),
+  ]);
   if (!invoice) {
     throw AppError.notFound('Invoice not found.', 'INVOICE_NOT_FOUND');
   }
-  return serializeData(invoice);
+  const depositPct = settings?.depositPercentage ?? new Prisma.Decimal('30.00');
+  return serializeData(enrichInvoiceWithDeposit(invoice, depositPct));
 }
 
 export async function submitPaymentClaim(input: {
@@ -721,7 +849,9 @@ export async function verifyPaymentByAdmin(input: {
       });
 
       if (
-        lockedPayment.invoice.booking.status === BookingStatus.AWAITING_PAYMENT &&
+        (lockedPayment.invoice.booking.status === BookingStatus.AWAITING_PAYMENT ||
+          lockedPayment.invoice.booking.status === BookingStatus.APPROVED ||
+          lockedPayment.invoice.booking.status === BookingStatus.QUOTATION_ACCEPTED) &&
         amountPaid.gt(0) &&
         balanceDue.gt(0)
       ) {

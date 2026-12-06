@@ -10,6 +10,7 @@ import * as qcController from '../controllers/quotationContract.controller';
 import { bookingIdParamSchema, idParamSchema } from '../validators/common.validator';
 import {
   createQuotationSchema,
+  listAdminQuotationsQuerySchema,
   respondContractSchema,
   respondQuotationSchema,
   upsertContractSchema,
@@ -55,6 +56,18 @@ adminQuotationContractRouter.use(
   requireRole(UserRole.ADMIN)
 );
 
+adminQuotationContractRouter.get(
+  '/quotations',
+  validate({ query: listAdminQuotationsQuerySchema }),
+  qcController.listAdminQuotations
+);
+
+adminQuotationContractRouter.get(
+  '/bookings/:bookingId/quotations',
+  validate({ params: bookingIdParamSchema }),
+  qcController.listBookingQuotations
+);
+
 adminQuotationContractRouter.post(
   '/bookings/:bookingId/quotations',
   validate({ params: bookingIdParamSchema, body: createQuotationSchema }),
@@ -65,6 +78,12 @@ adminQuotationContractRouter.patch(
   '/quotations/:id/send',
   validate({ params: idParamSchema }),
   qcController.sendQuotation
+);
+
+adminQuotationContractRouter.get(
+  '/bookings/:bookingId/contract',
+  validate({ params: bookingIdParamSchema }),
+  qcController.getBookingContract
 );
 
 adminQuotationContractRouter.post(
