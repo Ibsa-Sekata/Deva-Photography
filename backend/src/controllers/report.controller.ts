@@ -45,6 +45,27 @@ export const getCustomers = asyncHandler(async (req: Request, res: Response) => 
   res.status(200).json({ success: true, data: report });
 });
 
+export const getDeliveries = asyncHandler(async (req: Request, res: Response) => {
+  const report = await reportService.getDeliveriesReport(
+    req.query as unknown as ReportFilterQuery
+  );
+  res.status(200).json({ success: true, data: report });
+});
+
+export const getServicesPopularity = asyncHandler(async (req: Request, res: Response) => {
+  const report = await reportService.getServicesPopularityReport(
+    req.query as unknown as ReportFilterQuery
+  );
+  res.status(200).json({ success: true, data: report });
+});
+
+export const getCustomerHistory = asyncHandler(async (req: Request, res: Response) => {
+  const report = await reportService.getCustomerHistoryReport(
+    req.query as unknown as ReportFilterQuery
+  );
+  res.status(200).json({ success: true, data: report });
+});
+
 export const exportCsv = asyncHandler(async (req: Request, res: Response) => {
   const { filename, csv } = await reportService.exportReportCsv(
     req.query as unknown as CsvExportQuery

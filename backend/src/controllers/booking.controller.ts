@@ -118,3 +118,88 @@ export const updateBookingStatus = asyncHandler(async (req: Request, res: Respon
     data: { booking },
   });
 });
+
+export const proposeBookingDate = asyncHandler(async (req: Request, res: Response) => {
+  const bookingId = req.params.id as unknown as bigint;
+  const booking = await bookingService.proposeBookingDateByAdmin({
+    adminUserId: req.user!.userId,
+    bookingId,
+    data: req.body,
+    ipAddress: req.ip,
+  });
+  res.status(200).json({
+    success: true,
+    message: 'Alternative appointment date proposed to customer.',
+    data: { booking },
+  });
+});
+
+export const respondProposedDate = asyncHandler(async (req: Request, res: Response) => {
+  const bookingId = req.params.id as unknown as bigint;
+  const booking = await bookingService.respondToProposedDateByCustomer({
+    userId: req.user!.userId,
+    bookingId,
+    data: req.body,
+    ipAddress: req.ip,
+  });
+  res.status(200).json({
+    success: true,
+    message:
+      req.body.decision === 'ACCEPT'
+        ? 'Proposed appointment date accepted.'
+        : 'Proposed appointment date declined.',
+    data: { booking },
+  });
+});
+
+export const rescheduleBooking = asyncHandler(async (req: Request, res: Response) => {
+  const bookingId = req.params.id as unknown as bigint;
+  const booking = await bookingService.rescheduleBookingByAdmin({
+    adminUserId: req.user!.userId,
+    bookingId,
+    data: req.body,
+    ipAddress: req.ip,
+  });
+  res.status(200).json({
+    success: true,
+    message: 'Booking appointment rescheduled successfully.',
+    data: { booking },
+  });
+});
+
+export const updateInternalNotes = asyncHandler(async (req: Request, res: Response) => {
+  const bookingId = req.params.id as unknown as bigint;
+  const booking = await bookingService.updateBookingInternalNotesByAdmin({
+    adminUserId: req.user!.userId,
+    bookingId,
+    data: req.body,
+    ipAddress: req.ip,
+  });
+  res.status(200).json({
+    success: true,
+    message: 'Internal booking notes updated.',
+    data: { booking },
+  });
+});
+
+export const listAppointmentsCalendar = asyncHandler(async (req: Request, res: Response) => {
+  const now = new Date();
+  const defaultFrom = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
+    .toISOString()
+    .slice(0, 10);
+  const defaultTo = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0))
+    .toISOString()
+    .slice(0, 10);
+
+  const fromDate =
+    typeof req.query.fromDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.fromDate)
+      ? req.query.fromDate
+      : defaultFrom;
+  const toDate =
+    typeof req.query.toDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.toDate)
+      ? req.query.toDate
+      : defaultTo;
+
+  const calendar = await bookingService.listAppointmentsCalendarByAdmin({ fromDate, toDate });
+  res.status(200).json({ success: true, data: calendar });
+});

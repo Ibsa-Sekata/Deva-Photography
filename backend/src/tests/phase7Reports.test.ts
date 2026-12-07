@@ -467,6 +467,7 @@ describe('Phase 7 — Admin Reports & Analytics', () => {
       await prisma.revisionRequest.deleteMany({ where: { id: { in: createdRevisionIds } } });
     }
     if (createdPhotoIds.length > 0) {
+      await prisma.photoVersion.deleteMany({ where: { photoAssetId: { in: createdPhotoIds } } });
       await prisma.photoAsset.deleteMany({ where: { id: { in: createdPhotoIds } } });
     }
     if (createdJobIds.length > 0) {

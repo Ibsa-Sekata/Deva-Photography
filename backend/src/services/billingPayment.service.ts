@@ -9,6 +9,7 @@ import {
 } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { AppError } from '../utils/AppError';
+import { buildTelegramLink } from '../utils/contact';
 import { generateReferenceCode } from '../utils/refCode';
 import { serializeData } from '../utils/serializer';
 import { removePrivateFile, saveValidatedReceiptFile } from '../utils/upload';
@@ -708,6 +709,58 @@ export async function listAdminPayments(query: ListAdminPaymentsQuery) {
         customer: {
           include: {
             user: { select: { id: true, fullName: true, email: true, phone: true } },
+          },
+        },
+        receipts: { orderBy: { uploadedAt: 'desc' } },
+        verificationEvents: { orderBy: { eventAt: 'desc' } },
+      },
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take: query.pageSize,
+    }),
+    prisma.payment.count({ where }),
+  ]);
+
+  return serializeData({
+    items: items.map((p) => ({
+      ...p,
+      customer: p.customer
+        ? {
+            ...p.customer,
+            telegramLink: buildTelegramLink(p.customer.telegramUsername),
+          }
+        : p.customer,
+    })),
+    pagination: {
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      totalPages: Math.ceil(total / query.pageSize) || 1,
+    },
+  });
+}
+
+export async function listCustomerPayments(userId: bigint, query: ListAdminPaymentsQuery) {
+  const customerId = await requireCustomerProfileId(userId);
+  const where: Prisma.PaymentWhereInput = {
+    customerId,
+    ...(query.status && { status: query.status }),
+  };
+
+  const skip = (query.page - 1) * query.pageSize;
+  const [items, total] = await Promise.all([
+    prisma.payment.findMany({
+      where,
+      include: {
+        invoice: {
+          select: {
+            id: true,
+            invoiceNumber: true,
+            totalAmount: true,
+            amountPaid: true,
+            balanceDue: true,
+            status: true,
+            bookingId: true,
           },
         },
         receipts: { orderBy: { uploadedAt: 'desc' } },

@@ -17,8 +17,16 @@ import type { PublicLandingData } from '../types';
 const DEFAULT_LANDING_DATA: PublicLandingData = {
   studio: {
     studioName: 'Deva Photography Studio',
+    studioPhone: null,
+    studioEmail: null,
+    studioAddress: null,
     currencyCode: 'ETB',
     depositPercentage: 30,
+    workingDays: [1, 2, 3, 4, 5, 6],
+    workStartTime: '09:00',
+    workEndTime: '18:00',
+    defaultAppointmentDurationMinutes: 60,
+    maxConcurrentBookings: 1,
     includedRevisionRounds: 2,
   },
   services: [],

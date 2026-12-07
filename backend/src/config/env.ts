@@ -11,6 +11,7 @@ const envSchema = z.object({
   CORS_ORIGIN: z.string().min(1).default('http://localhost:5173'),
   TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
   UPLOAD_DIR: z.string().trim().min(1).default('uploads'),
+  MAX_PHOTO_SIZE_MB: z.coerce.number().int().min(1).max(100).default(50),
   STUDIO_TIMEZONE: z.string().trim().min(1).default('Africa/Addis_Ababa'),
   PASSWORD_RESET_EXPIRES_MINUTES: z.coerce.number().int().min(5).max(120).default(15),
   MAIL_PROVIDER: z.enum(['dev_sink', 'webhook', 'disabled']).optional(),

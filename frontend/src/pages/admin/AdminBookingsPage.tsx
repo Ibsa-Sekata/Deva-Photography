@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
-  Briefcase,
+  CalendarClock,
   CalendarDays,
   CheckCircle2,
   Eye,
+  FileText,
   Loader2,
+  Search,
+  Send,
+  StickyNote,
   XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -12,15 +17,19 @@ import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
 import PageHeader from '../../components/common/PageHeader';
 import StatusBadge from '../../components/common/StatusBadge';
+import TelegramContactBadge from '../../components/common/TelegramContactBadge';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
+import { createAdminStatement, downloadDocumentPdf } from '../../services/billing.service';
 import {
   confirmAdminBooking,
   decideAdminBooking,
   fetchAdminBookingDetail,
   fetchAdminBookings,
+  proposeAdminBookingDate,
+  rescheduleAdminBooking,
+  updateAdminBookingNotes,
 } from '../../services/booking.service';
-import { createAdminJob } from '../../services/jobGallery.service';
 import type { BookingSummary } from '../../types';
 
 const BOOKING_STATUS_OPTIONS = [
@@ -35,9 +44,6 @@ const BOOKING_STATUS_OPTIONS = [
   'PARTIALLY_PAID',
   'CONFIRMED',
   'IN_PROGRESS',
-  'AWAITING_CUSTOMER_REVIEW',
-  'REVISION_REQUESTED',
-  'READY_FOR_PUBLICATION',
   'COMPLETED',
   'REJECTED',
   'CANCELLED',
@@ -48,13 +54,30 @@ export default function AdminBookingsPage() {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+
   const [selected, setSelected] = useState<BookingSummary | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
 
   const [decisionNote, setDecisionNote] = useState('');
   const [waiveDeposit, setWaiveDeposit] = useState(false);
   const [waiveReason, setWaiveReason] = useState('');
+  const [internalNotes, setInternalNotes] = useState('');
+  const [proposedDate, setProposedDate] = useState('');
+  const [proposedStartTime, setProposedStartTime] = useState('');
+  const [proposalNotes, setProposalNotes] = useState('');
+  const [rescheduleDate, setRescheduleDate] = useState('');
+  const [rescheduleTime, setRescheduleTime] = useState('');
+  const [rescheduleNotes, setRescheduleNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
 
   const loadBookings = useCallback(async () => {
     setLoading(true);
@@ -62,6 +85,9 @@ export default function AdminBookingsPage() {
       const res = await fetchAdminBookings({
         ...(statusFilter && { status: statusFilter }),
         ...(typeFilter && { bookingType: typeFilter }),
+        ...(debouncedSearch.trim() && { search: debouncedSearch.trim() }),
+        ...(fromDate && { fromDate }),
+        ...(toDate && { toDate }),
         pageSize: 50,
       });
       setBookings(res.items);
@@ -70,7 +96,7 @@ export default function AdminBookingsPage() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, typeFilter]);
+  }, [statusFilter, typeFilter, debouncedSearch, fromDate, toDate]);
 
   useEffect(() => {
     void loadBookings();
@@ -81,9 +107,20 @@ export default function AdminBookingsPage() {
     setDecisionNote('');
     setWaiveDeposit(false);
     setWaiveReason('');
+    setProposalNotes('');
+    setRescheduleNotes('');
     try {
       const detail = await fetchAdminBookingDetail(id);
       setSelected(detail);
+      setInternalNotes(detail.internalNotes ?? '');
+      const dateStr = detail.requestedDate ? detail.requestedDate.slice(0, 10) : '';
+      const timeStr = detail.requestedStartTime
+        ? new Date(detail.requestedStartTime).toISOString().slice(11, 16)
+        : '';
+      setProposedDate(dateStr);
+      setProposedStartTime(timeStr);
+      setRescheduleDate(dateStr);
+      setRescheduleTime(timeStr);
     } catch (err) {
       toast.error(getApiErrorMessage(err));
     } finally {
@@ -136,14 +173,71 @@ export default function AdminBookingsPage() {
     }
   };
 
-  const handleCreateJob = async () => {
+  const handleSaveNotes = async () => {
     if (!selected) return;
     setSubmitting(true);
     try {
-      await createAdminJob(selected.id, {});
-      toast.success('Photography job created.');
-      await openDetail(selected.id);
+      const updated = await updateAdminBookingNotes(selected.id, internalNotes.trim() || null);
+      setSelected(updated);
+      toast.success('Internal studio notes saved (hidden from customers).');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleProposeAlternativeDate = async () => {
+    if (!selected || !proposedDate) {
+      toast.error('Select a proposed alternative date.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const updated = await proposeAdminBookingDate(selected.id, {
+        proposedDate,
+        ...(proposedStartTime && { proposedStartTime }),
+        ...(proposalNotes.trim() && { proposalNotes: proposalNotes.trim() }),
+      });
+      setSelected(updated);
+      toast.success('Alternative appointment date proposed to customer.');
       await loadBookings();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleReschedule = async () => {
+    if (!selected || !rescheduleDate) {
+      toast.error('Select a new appointment date.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const updated = await rescheduleAdminBooking(selected.id, {
+        requestedDate: rescheduleDate,
+        ...(rescheduleTime && { requestedStartTime: rescheduleTime }),
+        ...(rescheduleNotes.trim() && { notes: rescheduleNotes.trim() }),
+      });
+      setSelected(updated);
+      toast.success('Appointment rescheduled.');
+      await loadBookings();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleIssueStatement = async () => {
+    if (!selected) return;
+    setSubmitting(true);
+    try {
+      const stmt = await createAdminStatement(selected.id, {});
+      toast.success(`Booking Statement ${stmt.statementNumber} issued.`);
+      await openDetail(selected.id);
     } catch (err) {
       toast.error(getApiErrorMessage(err));
     } finally {
@@ -156,11 +250,29 @@ export default function AdminBookingsPage() {
       <div className="space-y-6">
         <PageHeader
           eyebrow="Operations"
-          title="Bookings Queue"
-          subtitle="Review customer booking requests, enforce confirmation prerequisites, and activate jobs."
+          title="Bookings & Schedule Management"
+          subtitle="Approve requests, prevent scheduling conflicts, contact customers via Telegram, and issue statements."
+          actions={
+            <Link to="/admin/appointments" className="studio-btn-outline">
+              <CalendarClock className="h-4 w-4" />
+              Appointments Calendar
+            </Link>
+          }
         />
 
-        <div className="studio-card p-4 grid gap-3 sm:grid-cols-3">
+        {/* Filters */}
+        <div className="studio-card p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="relative lg:col-span-2">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search booking #, customer, phone, or @telegram…"
+              className="studio-input pl-10"
+            />
+          </div>
+
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
@@ -179,13 +291,26 @@ export default function AdminBookingsPage() {
             onChange={(e) => setTypeFilter(e.target.value)}
             className="studio-input"
           >
-            <option value="">All Booking Types</option>
+            <option value="">All Types</option>
             <option value="STANDARD">STANDARD</option>
             <option value="CUSTOM">CUSTOM</option>
           </select>
 
-          <div className="flex items-center justify-end text-xs font-medium text-slate-500">
-            Showing {bookings.length} bookings
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              type="date"
+              aria-label="From date"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+              className="studio-input text-xs"
+            />
+            <input
+              type="date"
+              aria-label="To date"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+              className="studio-input text-xs"
+            />
           </div>
         </div>
 
@@ -207,51 +332,74 @@ export default function AdminBookingsPage() {
                 <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
                   <tr>
                     <th className="px-5 py-3.5">Reference</th>
-                    <th className="px-5 py-3.5">Customer</th>
+                    <th className="px-5 py-3.5">Customer & Telegram</th>
                     <th className="px-5 py-3.5">Service / Package</th>
-                    <th className="px-5 py-3.5">Requested Date</th>
+                    <th className="px-5 py-3.5">Session Date</th>
                     <th className="px-5 py-3.5">Status</th>
                     <th className="px-5 py-3.5 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
-                  {bookings.map((b) => (
-                    <tr key={b.id} className="hover:bg-slate-50/70">
-                      <td className="px-5 py-4">
-                        <p className="font-semibold text-studio-navy">{b.bookingNumber}</p>
-                        <p className="text-xs text-slate-500">{b.bookingType}</p>
-                      </td>
-                      <td className="px-5 py-4">
-                        <p className="font-medium text-slate-800">
-                          {b.customer?.user?.fullName ?? '—'}
-                        </p>
-                        <p className="text-xs text-slate-500">{b.customer?.user?.email}</p>
-                      </td>
-                      <td className="px-5 py-4">
-                        <p className="font-medium text-slate-800">{b.service?.name ?? '—'}</p>
-                        <p className="text-xs text-slate-500">
-                          {b.package ? `${b.package.name} (ETB ${b.package.price})` : 'Custom Request'}
-                        </p>
-                      </td>
-                      <td className="px-5 py-4 text-xs text-slate-600">
-                        {new Date(b.requestedDate).toLocaleDateString()}
-                        {b.location && <p className="text-slate-400">{b.location}</p>}
-                      </td>
-                      <td className="px-5 py-4">
-                        <StatusBadge status={b.status} />
-                      </td>
-                      <td className="px-5 py-4 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openDetail(b.id)}
-                          className="studio-btn-outline px-3 py-1.5 text-xs"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                          Manage
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {bookings.map((b) => {
+                    const tgHandle =
+                      b.customer?.user?.telegramUsername ?? b.customer?.telegramUsername;
+                    const tgLink = b.customer?.user?.telegramLink ?? b.customer?.telegramLink;
+
+                    return (
+                      <tr key={b.id} className="hover:bg-slate-50/70">
+                        <td className="px-5 py-4">
+                          <p className="font-semibold text-studio-navy">{b.bookingNumber}</p>
+                          <p className="text-xs text-slate-500">{b.bookingType}</p>
+                        </td>
+                        <td className="px-5 py-4 space-y-1">
+                          <p className="font-medium text-slate-800">
+                            {b.customer?.user?.fullName ?? '—'}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {b.customer?.user?.phone || b.customer?.user?.email || '—'}
+                          </p>
+                          <TelegramContactBadge compact username={tgHandle} telegramLink={tgLink} />
+                        </td>
+                        <td className="px-5 py-4">
+                          <p className="font-medium text-slate-800">{b.service?.name ?? '—'}</p>
+                          <p className="text-xs text-slate-500">
+                            {b.package ? `${b.package.name} (ETB ${b.package.price})` : 'Custom Request'}
+                          </p>
+                        </td>
+                        <td className="px-5 py-4 text-xs text-slate-600">
+                          <p>{new Date(b.requestedDate).toLocaleDateString()}</p>
+                          {b.requestedStartTime && (
+                            <p className="text-slate-500">
+                              {new Date(b.requestedStartTime).toISOString().slice(11, 16)}
+                            </p>
+                          )}
+                          {b.proposedDate && (
+                            <p className="mt-0.5 text-amber-700 font-medium">
+                              Proposed: {new Date(b.proposedDate).toLocaleDateString()}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-5 py-4 space-y-1">
+                          <StatusBadge status={b.status} />
+                          {b.externalDelivery && (
+                            <div className="text-[11px] text-slate-500">
+                              Delivery: <StatusBadge status={b.externalDelivery.status} />
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-5 py-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => void openDetail(b.id)}
+                            className="studio-btn-outline px-3 py-1.5 text-xs"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            Manage
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -265,10 +413,12 @@ export default function AdminBookingsPage() {
         title={selected ? `Booking ${selected.bookingNumber}` : 'Loading booking…'}
         subtitle={
           selected
-            ? `${selected.bookingType} · ${selected.service?.name ?? ''}`
+            ? `${selected.bookingType} · ${selected.service?.name ?? ''} · ${new Date(
+                selected.requestedDate
+              ).toLocaleDateString()}`
             : undefined
         }
-        maxWidthClass="max-w-2xl"
+        maxWidthClass="max-w-3xl"
       >
         {detailLoading || !selected ? (
           <div className="flex items-center justify-center py-10 text-sm text-slate-500">
@@ -277,12 +427,23 @@ export default function AdminBookingsPage() {
           </div>
         ) : (
           <div className="space-y-5">
+            {/* Customer & Telegram */}
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-4">
-              <div>
-                <p className="text-xs text-slate-500">Customer</p>
+              <div className="space-y-1">
+                <p className="text-xs text-slate-500">Customer Contact</p>
                 <p className="font-semibold text-studio-navy">
-                  {selected.customer?.user?.fullName} ({selected.customer?.user?.email})
+                  {selected.customer?.user?.fullName} ·{' '}
+                  {selected.customer?.user?.phone || selected.customer?.user?.email || 'No phone'}
                 </p>
+                <TelegramContactBadge
+                  username={
+                    selected.customer?.user?.telegramUsername ??
+                    selected.customer?.telegramUsername
+                  }
+                  telegramLink={
+                    selected.customer?.user?.telegramLink ?? selected.customer?.telegramLink
+                  }
+                />
               </div>
               <StatusBadge status={selected.status} />
             </div>
@@ -296,30 +457,7 @@ export default function AdminBookingsPage() {
               </div>
             )}
 
-            {selected.invoices && selected.invoices.length > 0 && (
-              <div className="rounded-xl border border-slate-200 p-3.5 space-y-2 text-xs">
-                <p className="font-bold uppercase tracking-wider text-slate-400">
-                  Linked Invoices
-                </p>
-                {selected.invoices.map((inv) => (
-                  <div
-                    key={inv.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2"
-                  >
-                    <div>
-                      <p className="font-semibold text-studio-navy">{inv.invoiceNumber}</p>
-                      <p className="text-slate-500">
-                        Total: {inv.currencyCode} {inv.totalAmount} · Paid: {inv.currencyCode}{' '}
-                        {inv.amountPaid} · Due: {inv.currencyCode} {inv.balanceDue}
-                      </p>
-                    </div>
-                    <StatusBadge status={inv.status} />
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Admin Decision Controls for PENDING_APPROVAL / CHANGES_REQUESTED */}
+            {/* Admin Decision Controls */}
             {(selected.status === 'PENDING_APPROVAL' ||
               selected.status === 'CHANGES_REQUESTED') && (
               <div className="space-y-3 rounded-xl border border-brand-200 bg-brand-50/50 p-4">
@@ -337,7 +475,7 @@ export default function AdminBookingsPage() {
                   <button
                     type="button"
                     disabled={submitting}
-                    onClick={() => handleDecision('APPROVE')}
+                    onClick={() => void handleDecision('APPROVE')}
                     className="studio-btn-gold text-xs"
                   >
                     <CheckCircle2 className="h-4 w-4" />
@@ -346,7 +484,7 @@ export default function AdminBookingsPage() {
                   <button
                     type="button"
                     disabled={submitting}
-                    onClick={() => handleDecision('REQUIRE_QUOTATION')}
+                    onClick={() => void handleDecision('REQUIRE_QUOTATION')}
                     className="studio-btn-navy text-xs"
                   >
                     Require Custom Quotation
@@ -354,7 +492,7 @@ export default function AdminBookingsPage() {
                   <button
                     type="button"
                     disabled={submitting}
-                    onClick={() => handleDecision('REQUEST_CHANGES')}
+                    onClick={() => void handleDecision('REQUEST_CHANGES')}
                     className="studio-btn-outline text-xs"
                   >
                     Request Changes
@@ -362,11 +500,86 @@ export default function AdminBookingsPage() {
                   <button
                     type="button"
                     disabled={submitting}
-                    onClick={() => handleDecision('REJECT')}
+                    onClick={() => void handleDecision('REJECT')}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
                   >
                     <XCircle className="h-4 w-4" />
                     Reject
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Propose Alternative Date OR Reschedule */}
+            {!['COMPLETED', 'REJECTED', 'CANCELLED'].includes(selected.status) && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="rounded-xl border border-slate-200 p-4 space-y-2.5">
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                    Propose Alternative Date (Needs Customer Accept)
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="date"
+                      value={proposedDate}
+                      onChange={(e) => setProposedDate(e.target.value)}
+                      className="studio-input text-xs"
+                    />
+                    <input
+                      type="time"
+                      value={proposedStartTime}
+                      onChange={(e) => setProposedStartTime(e.target.value)}
+                      className="studio-input text-xs"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    value={proposalNotes}
+                    onChange={(e) => setProposalNotes(e.target.value)}
+                    placeholder="Reason for proposing new time…"
+                    className="studio-input text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void handleProposeAlternativeDate()}
+                    className="studio-btn-outline w-full text-xs"
+                  >
+                    Send Alternative Proposal
+                  </button>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 p-4 space-y-2.5">
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                    Direct Admin Reschedule
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="date"
+                      value={rescheduleDate}
+                      onChange={(e) => setRescheduleDate(e.target.value)}
+                      className="studio-input text-xs"
+                    />
+                    <input
+                      type="time"
+                      value={rescheduleTime}
+                      onChange={(e) => setRescheduleTime(e.target.value)}
+                      className="studio-input text-xs"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    value={rescheduleNotes}
+                    onChange={(e) => setRescheduleNotes(e.target.value)}
+                    placeholder="Reschedule notes…"
+                    className="studio-input text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void handleReschedule()}
+                    className="studio-btn-navy w-full text-xs"
+                  >
+                    Reschedule Appointment
                   </button>
                 </div>
               </div>
@@ -382,12 +595,11 @@ export default function AdminBookingsPage() {
             ].includes(selected.status) && (
               <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
                 <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
-                  Confirm Booking
+                  Confirm Booking Slot
                 </p>
                 <p className="text-xs text-slate-600">
-                  Requires accepted quotation (if custom), accepted contract (if issued),
-                  and verified deposit payment unless explicitly waived with an audited
-                  reason.
+                  Locks the studio calendar slot (checks conflicts). Requires deposit payment
+                  unless waived below.
                 </p>
                 <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
                   <input
@@ -410,7 +622,7 @@ export default function AdminBookingsPage() {
                 <button
                   type="button"
                   disabled={submitting}
-                  onClick={handleConfirm}
+                  onClick={() => void handleConfirm()}
                   className="studio-btn-gold text-xs"
                 >
                   <CheckCircle2 className="h-4 w-4" />
@@ -419,28 +631,108 @@ export default function AdminBookingsPage() {
               </div>
             )}
 
-            {/* Create Photography Job once Confirmed */}
-            {selected.status === 'CONFIRMED' && !selected.photographyJob && (
-              <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <div>
-                  <p className="text-sm font-semibold text-studio-navy">
-                    Ready for Photography Job
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    Booking is confirmed. Create a job to assign a photographer.
-                  </p>
-                </div>
+            {/* Booking Statements & Invoices PDF actions */}
+            <div className="rounded-xl border border-slate-200 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Statements &amp; Invoices
+                </p>
                 <button
                   type="button"
                   disabled={submitting}
-                  onClick={handleCreateJob}
-                  className="studio-btn-gold text-xs"
+                  onClick={() => void handleIssueStatement()}
+                  className="studio-btn-outline px-3 py-1.5 text-xs"
                 >
-                  <Briefcase className="h-4 w-4" />
-                  Create Job
+                  <FileText className="h-3.5 w-3.5" />
+                  Issue Booking Statement
                 </button>
               </div>
-            )}
+
+              {selected.statements && selected.statements.length > 0 && (
+                <div className="space-y-1.5">
+                  {selected.statements.map((st) => (
+                    <div
+                      key={st.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs"
+                    >
+                      <span>
+                        <strong>{st.statementNumber}</strong> · Agreed: {st.currencyCode}{' '}
+                        {st.agreedAmount} · Due: {st.currencyCode} {st.remainingBalance}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void downloadDocumentPdf('statement', st.id, `${st.statementNumber}.pdf`)
+                        }
+                        className="font-semibold text-brand-600 hover:underline"
+                      >
+                        Download PDF
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {selected.invoices && selected.invoices.length > 0 && (
+                <div className="space-y-1.5">
+                  {selected.invoices.map((inv) => (
+                    <div
+                      key={inv.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs"
+                    >
+                      <span>
+                        <strong>{inv.invoiceNumber}</strong> · Paid {inv.currencyCode} {inv.amountPaid}{' '}
+                        / {inv.totalAmount}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <StatusBadge status={inv.status} />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void downloadDocumentPdf('invoice', inv.id, `${inv.invoiceNumber}.pdf`)
+                          }
+                          className="font-semibold text-brand-600 hover:underline"
+                        >
+                          PDF
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Admin-only Internal Notes */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-2">
+              <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-600">
+                <StickyNote className="h-3.5 w-3.5 text-brand-500" />
+                Internal Studio Notes (Admin-Only)
+              </p>
+              <textarea
+                rows={2}
+                value={internalNotes}
+                onChange={(e) => setInternalNotes(e.target.value)}
+                placeholder="Private staff notes — never visible to the customer…"
+                className="studio-input bg-white"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void handleSaveNotes()}
+                  className="studio-btn-outline text-xs"
+                >
+                  Save Internal Notes
+                </button>
+                <Link
+                  to="/admin/deliveries"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 hover:underline"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  Record Telegram Photo Delivery
+                </Link>
+              </div>
+            </div>
           </div>
         )}
       </Modal>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Copy,
+  Download,
   FileCheck2,
   FileSpreadsheet,
   FileText,
@@ -17,6 +18,7 @@ import PageHeader from '../../components/common/PageHeader';
 import StatusBadge from '../../components/common/StatusBadge';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
+import { downloadDocumentPdf } from '../../services/billing.service';
 import {
   createAdminQuotation,
   fetchAdminBookings,
@@ -600,9 +602,23 @@ export default function AdminQuotationsPage() {
                             </p>
                           </td>
                           <td
-                            className="px-5 py-3.5 text-right"
+                            className="px-5 py-3.5 text-right space-x-2 whitespace-nowrap"
                             onClick={(e) => e.stopPropagation()}
                           >
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void downloadDocumentPdf(
+                                  'quotation',
+                                  q.id,
+                                  `${q.quotationNumber}.pdf`
+                                )
+                              }
+                              className="studio-btn-outline px-2.5 py-1.5 text-xs"
+                            >
+                              <Download className="h-3.5 w-3.5" />
+                              PDF
+                            </button>
                             {q.status === 'DRAFT' ? (
                               <button
                                 type="button"

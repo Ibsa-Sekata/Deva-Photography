@@ -57,6 +57,13 @@ export const authenticate = asyncHandler(
       throw AppError.unauthorized('Session is invalid or expired.', 'SESSION_INVALID');
     }
 
+    if (user.role === UserRole.PHOTOGRAPHER) {
+      throw AppError.forbidden(
+        'Photographer portal access has been retired. Contact studio administration.',
+        'ROLE_RETIRED'
+      );
+    }
+
     req.user = {
       userId: user.id,
       email: user.email,
@@ -99,8 +106,7 @@ export function requirePasswordChanged(
 }
 
 /**
- * Enforces strict server-side RBAC for the three allowed roles:
- * ADMIN, PHOTOGRAPHER, and CUSTOMER.
+ * Enforces strict server-side RBAC for active PSMS roles (ADMIN and CUSTOMER).
  */
 export function requireRole(...allowedRoles: UserRole[]) {
   return (req: Request, _res: Response, next: NextFunction): void => {

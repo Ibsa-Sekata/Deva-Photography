@@ -94,3 +94,41 @@ export const reactivateBankAccount = asyncHandler(async (req: Request, res: Resp
     data: { bankAccount },
   });
 });
+
+export const listBlockedDates = asyncHandler(async (_req: Request, res: Response) => {
+  const blockedDates = await studioService.listBlockedDates();
+  res.status(200).json({ success: true, data: { blockedDates } });
+});
+
+export const addBlockedDate = asyncHandler(async (req: Request, res: Response) => {
+  const blockedDate = await studioService.addBlockedDate({
+    adminUserId: req.user!.userId,
+    data: req.body,
+    ipAddress: req.ip,
+  });
+  res.status(201).json({
+    success: true,
+    message: 'Unavailable studio date added.',
+    data: { blockedDate },
+  });
+});
+
+export const removeBlockedDate = asyncHandler(async (req: Request, res: Response) => {
+  const blockedDateId = req.params.id as unknown as bigint;
+  await studioService.removeBlockedDate({
+    adminUserId: req.user!.userId,
+    blockedDateId,
+    ipAddress: req.ip,
+  });
+  res.status(200).json({
+    success: true,
+    message: 'Blocked date removed.',
+  });
+});
+
+export const getPublicAvailability = asyncHandler(async (req: Request, res: Response) => {
+  const fromDate = typeof req.query.fromDate === 'string' ? req.query.fromDate : undefined;
+  const toDate = typeof req.query.toDate === 'string' ? req.query.toDate : undefined;
+  const availability = await studioService.getPublicAvailability({ fromDate, toDate });
+  res.status(200).json({ success: true, data: availability });
+});

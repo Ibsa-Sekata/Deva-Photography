@@ -11,6 +11,7 @@ import { idParamSchema } from '../validators/common.validator';
 import {
   createBookingSchema,
   customerCancelBookingSchema,
+  customerRespondProposalSchema,
   listBookingsQuerySchema,
 } from '../validators/booking.validator';
 
@@ -53,6 +54,13 @@ router.patch(
   requireRole(UserRole.CUSTOMER),
   validate({ params: idParamSchema, body: customerCancelBookingSchema }),
   bookingController.cancelMyBooking
+);
+
+router.post(
+  '/:id/proposal/respond',
+  requireRole(UserRole.CUSTOMER),
+  validate({ params: idParamSchema, body: customerRespondProposalSchema }),
+  bookingController.respondProposedDate
 );
 
 export default router;

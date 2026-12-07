@@ -14,7 +14,7 @@ const router = Router();
 router.use(
   authenticate,
   requirePasswordChanged,
-  requireRole(UserRole.ADMIN, UserRole.PHOTOGRAPHER, UserRole.CUSTOMER)
+  requireRole(UserRole.ADMIN, UserRole.CUSTOMER)
 );
 
 router.get('/me', profileController.getMe);

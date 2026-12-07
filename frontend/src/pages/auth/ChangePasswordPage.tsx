@@ -16,10 +16,8 @@ const changePasswordSchema = z
     currentPassword: z.string().min(1, 'Current password is required.'),
     newPassword: z
       .string()
-      .min(8, 'New password must be at least 8 characters.')
-      .regex(/[A-Z]/, 'Include at least one uppercase letter.')
-      .regex(/[a-z]/, 'Include at least one lowercase letter.')
-      .regex(/[0-9]/, 'Include at least one digit.'),
+      .min(6, 'New password must be at least 6 characters.')
+      .max(128, 'New password is too long.'),
     confirmPassword: z.string().min(1, 'Please confirm your new password.'),
   })
   .refine((data) => data.newPassword === data.confirmPassword, {
@@ -89,8 +87,11 @@ export default function ChangePasswordPage() {
             Change Password
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Signed in as <span className="font-semibold text-slate-700">{user.email}</span>.
-            Updating your password immediately invalidates all prior active sessions.
+            Signed in as{' '}
+            <span className="font-semibold text-slate-700">
+              {user.phone || user.email || user.fullName}
+            </span>
+            . Updating your password immediately invalidates all prior active sessions.
           </p>
         </div>
 

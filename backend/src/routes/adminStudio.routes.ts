@@ -7,9 +7,11 @@ import {
 } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 import * as studioController from '../controllers/studio.controller';
+import * as bookingController from '../controllers/booking.controller';
 import { idParamSchema } from '../validators/common.validator';
 import {
   createBankAccountSchema,
+  createBlockedDateSchema,
   updateBankAccountSchema,
   updateStudioSettingsSchema,
 } from '../validators/studio.validator';
@@ -51,5 +53,21 @@ router.patch(
   validate({ params: idParamSchema }),
   studioController.reactivateBankAccount
 );
+
+router.get('/availability/blocked-dates', studioController.listBlockedDates);
+
+router.post(
+  '/availability/blocked-dates',
+  validate({ body: createBlockedDateSchema }),
+  studioController.addBlockedDate
+);
+
+router.delete(
+  '/availability/blocked-dates/:id',
+  validate({ params: idParamSchema }),
+  studioController.removeBlockedDate
+);
+
+router.get('/appointments', bookingController.listAppointmentsCalendar);
 
 export default router;

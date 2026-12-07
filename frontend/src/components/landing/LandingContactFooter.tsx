@@ -46,8 +46,8 @@ export default function LandingContactFooter({
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed text-luxury-warmgray">
                   Begin your photography request online, explore bespoke options or custom
-                  quotations in {studio.currencyCode}, and collaborate seamlessly from session
-                  planning to final private gallery delivery.
+                  quotations in {studio.currencyCode}, and stay updated from studio scheduling
+                  through final delivery on Telegram.
                 </p>
               </div>
 
@@ -90,9 +90,17 @@ export default function LandingContactFooter({
                   Connect With {studio.studioName}
                 </h2>
                 <p className="luxury-lead mt-4 text-luxury-warmgray">
-                  All session inquiries, quotations, contracts, bank transfer receipt uploads, and
-                  private gallery deliveries are coordinated through our authenticated studio portal.
+                  All session inquiries, quotations, booking statements, bank transfer receipt
+                  submissions, and final Telegram photo delivery tracking are coordinated through
+                  our studio portal.
                 </p>
+                {(studio.studioPhone || studio.studioEmail || studio.studioAddress) && (
+                  <div className="mt-4 space-y-1 text-xs text-luxury-charcoal">
+                    {studio.studioPhone && <p>Phone: {studio.studioPhone}</p>}
+                    {studio.studioEmail && <p>Email: {studio.studioEmail}</p>}
+                    {studio.studioAddress && <p>Studio: {studio.studioAddress}</p>}
+                  </div>
+                )}
 
                 <div className="mt-7 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3.5">
                   <Link to={bookNowPath} className="luxury-btn-dark min-h-[46px]">

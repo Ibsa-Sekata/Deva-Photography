@@ -88,9 +88,10 @@ export function ProtectedImage({
 
 export async function downloadProtectedFile(
   url: string,
-  filename: string
+  filename: string,
+  onProgress?: (percent: number) => void
 ): Promise<void> {
-  const blob = await fetchProtectedBlob(url);
+  const blob = await fetchProtectedBlob(url, onProgress);
   const blobUrl = URL.createObjectURL(blob);
   try {
     const a = document.createElement('a');

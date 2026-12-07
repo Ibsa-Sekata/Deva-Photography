@@ -174,6 +174,54 @@ enum GalleryStatus {
   @@map("gallery_status")
 }
 
+enum PhotoStage {
+  ORIGINAL_UPLOADED
+  EDITING_IN_PROGRESS
+  EDITED_UPLOADED
+  ADMIN_REVIEW
+  CUSTOMER_REVIEW
+  REVISION_REQUESTED
+  FINAL_APPROVED
+  DELIVERED
+
+  @@map("photo_stage")
+}
+
+enum PhotoReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("photo_review_status")
+}
+
+enum DeliveryChannel {
+  TELEGRAM
+  WHATSAPP
+  INSTAGRAM
+  FACEBOOK
+  OTHER
+
+  @@map("delivery_channel")
+}
+
+enum ExternalDeliveryStatus {
+  READY
+  SENT
+  CUSTOMER_CONFIRMED
+  FAILED
+  RETRYING
+
+  @@map("external_delivery_status")
+}
+
+enum StatementStatus {
+  ISSUED
+  SUPERSEDED
+
+  @@map("statement_status")
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 //  1. Identity, Profiles, Password Recovery & Studio Configuration
 // ─────────────────────────────────────────────────────────────────────────────
@@ -181,8 +229,8 @@ enum GalleryStatus {
 model User {
   id              BigInt    @id @default(autoincrement())
   fullName        String    @map("full_name") @db.VarChar(150)
-  email           String    @unique @db.VarChar(190)
-  phone           String?   @db.VarChar(30)
+  email           String?   @unique @db.VarChar(190)
+  phone           String?   @unique @db.VarChar(30)
   passwordHash    String    @map("password_hash") @db.VarChar(255)
   role            UserRole
   isActive           Boolean   @default(true) @map("is_active")
@@ -198,17 +246,25 @@ model User {
   passwordResetTokens      PasswordResetToken[]
   revokedTokens            RevokedToken[]
   updatedStudioSettings    StudioSetting[]            @relation("StudioSettingsUpdatedBy")
+  createdBlockedDates      StudioBlockedDate[]        @relation("BlockedDateCreatedBy")
   bookingDecisions         Booking[]                  @relation("BookingAdminDecisionBy")
+  proposedBookings         Booking[]                  @relation("BookingProposedBy")
   preparedQuotations       Quotation[]                @relation("QuotationPreparedBy")
   createdContracts         Contract[]                 @relation("ContractCreatedBy")
   issuedInvoices           Invoice[]                  @relation("InvoiceIssuedBy")
+  issuedStatements         BookingStatement[]         @relation("StatementIssuedBy")
+  recordedDeliveries       ExternalDelivery[]         @relation("DeliveryRecordedBy")
   verifiedPayments         Payment[]                  @relation("PaymentVerifiedBy")
   uploadedReceipts         PaymentReceipt[]           @relation("ReceiptUploadedBy")
   paymentVerificationEvents PaymentVerificationEvent[] @relation("VerificationAdminUser")
   createdJobs              PhotographyJob[]           @relation("JobCreatedBy")
   assignedJobAssignments   JobAssignment[]            @relation("JobAssignedBy")
   publishedGalleries       Gallery[]                  @relation("GalleryPublishedBy")
+  deliveredGalleries       Gallery[]                  @relation("GalleryDeliveredBy")
   uploadedAssets           PhotoAsset[]               @relation("AssetUploadedBy")
+  reviewedAssets           PhotoAsset[]               @relation("AssetReviewedBy")
+  uploadedPhotoVersions    PhotoVersion[]             @relation("PhotoVersionUploadedBy")
+  reviewedPhotoVersions    PhotoVersion[]             @relation("PhotoVersionReviewedBy")
   handledRevisions         RevisionRequest[]          @relation("RevisionHandledBy")
   reviewedFeedback         Feedback[]                 @relation("FeedbackReviewedBy")
   moderatedFeedback        Feedback[]                 @relation("FeedbackModeratedBy")
@@ -224,19 +280,21 @@ model User {
 model CustomerProfile {
   id                     BigInt   @id @default(autoincrement())
   userId                 BigInt   @unique @map("user_id")
+  telegramUsername       String?  @unique @map("telegram_username") @db.VarChar(64)
   address                String?  @db.VarChar(255)
   preferredContactMethod String?  @map("preferred_contact_method") @db.VarChar(30)
   profileNotes           String?  @map("profile_notes") @db.Text
   createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  user             User              @relation(fields: [userId], references: [id], onDelete: Restrict)
-  bookings         Booking[]
-  payments         Payment[]
-  galleries        Gallery[]
-  photoSelections  PhotoSelection[]
-  revisionRequests RevisionRequest[]
-  feedbacks        Feedback[]
+  user               User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  bookings           Booking[]
+  payments           Payment[]
+  externalDeliveries ExternalDelivery[]
+  galleries          Gallery[]
+  photoSelections    PhotoSelection[]
+  revisionRequests   RevisionRequest[]
+  feedbacks          Feedback[]
 
   @@map("customer_profiles")
 }
@@ -285,21 +343,42 @@ model RevokedToken {
 }
 
 model StudioSetting {
-  id                       BigInt   @id @default(autoincrement())
-  studioName               String   @default("Deva Photography Studio") @map("studio_name") @db.VarChar(150)
-  depositPercentage        Decimal  @default(30.00) @map("deposit_percentage") @db.Decimal(5, 2)
-  currencyCode             String   @default("ETB") @map("currency_code") @db.Char(3)
-  maxReceiptSizeMb         Int      @default(10) @map("max_receipt_size_mb")
-  acceptedReceiptFormats   String[] @default(["JPG", "PNG", "PDF"]) @map("accepted_receipt_formats")
-  includedRevisionRounds   Int      @default(2) @map("included_revision_rounds")
-  paymentReviewTargetHours Int      @default(24) @map("payment_review_target_hours")
-  updatedBy                BigInt?  @map("updated_by")
-  createdAt                DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt                DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                                BigInt   @id @default(autoincrement())
+  studioName                        String   @default("Deva Photography Studio") @map("studio_name") @db.VarChar(150)
+  studioPhone                       String?  @map("studio_phone") @db.VarChar(30)
+  studioEmail                       String?  @map("studio_email") @db.VarChar(190)
+  studioAddress                     String?  @map("studio_address") @db.VarChar(255)
+  depositPercentage                 Decimal  @default(30.00) @map("deposit_percentage") @db.Decimal(5, 2)
+  currencyCode                      String   @default("ETB") @map("currency_code") @db.Char(3)
+  maxReceiptSizeMb                  Int      @default(10) @map("max_receipt_size_mb")
+  maxPhotoSizeMb                    Int      @default(50) @map("max_photo_size_mb")
+  acceptedReceiptFormats            String[] @default(["JPG", "PNG", "PDF"]) @map("accepted_receipt_formats")
+  includedRevisionRounds            Int      @default(2) @map("included_revision_rounds")
+  paymentReviewTargetHours          Int      @default(24) @map("payment_review_target_hours")
+  workingDays                       Int[]    @default([1, 2, 3, 4, 5, 6]) @map("working_days")
+  workStartTime                     String   @default("09:00") @map("work_start_time") @db.VarChar(5)
+  workEndTime                       String   @default("18:00") @map("work_end_time") @db.VarChar(5)
+  defaultAppointmentDurationMinutes Int      @default(60) @map("default_appointment_duration_minutes")
+  maxConcurrentBookings             Int      @default(1) @map("max_concurrent_bookings")
+  updatedBy                         BigInt?  @map("updated_by")
+  createdAt                         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   updatedByUser User? @relation("StudioSettingsUpdatedBy", fields: [updatedBy], references: [id], onDelete: Restrict)
 
   @@map("studio_settings")
+}
+
+model StudioBlockedDate {
+  id          BigInt   @id @default(autoincrement())
+  blockedDate DateTime @unique @map("blocked_date") @db.Date
+  reason      String?  @db.VarChar(255)
+  createdBy   BigInt   @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  createdByUser User @relation("BlockedDateCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@map("studio_blocked_dates")
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -353,8 +432,15 @@ model Booking {
   packageId             BigInt?       @map("package_id")
   requestedDate         DateTime      @map("requested_date") @db.Date
   requestedStartTime    DateTime?     @map("requested_start_time") @db.Time(6)
+  durationMinutes       Int?          @map("duration_minutes")
   location              String?       @db.VarChar(255)
   customerRequirements  String?       @map("customer_requirements") @db.Text
+  internalNotes         String?       @map("internal_notes") @db.Text
+  proposedDate          DateTime?     @map("proposed_date") @db.Date
+  proposedStartTime     DateTime?     @map("proposed_start_time") @db.Time(6)
+  proposalNotes         String?       @map("proposal_notes") @db.Text
+  proposedBy            BigInt?       @map("proposed_by")
+  proposedAt            DateTime?     @map("proposed_at") @db.Timestamptz(6)
   bookingType           BookingType   @default(STANDARD) @map("booking_type")
   status                BookingStatus @default(PENDING_APPROVAL)
   adminDecisionBy       BigInt?       @map("admin_decision_by")
@@ -364,16 +450,19 @@ model Booking {
   createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  customer          CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  service           Service         @relation(fields: [serviceId], references: [id], onDelete: Restrict)
-  package           ServicePackage? @relation(fields: [packageId], references: [id], onDelete: Restrict)
-  adminDecisionUser User?           @relation("BookingAdminDecisionBy", fields: [adminDecisionBy], references: [id], onDelete: Restrict)
+  customer          CustomerProfile    @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  service           Service            @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  package           ServicePackage?    @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  adminDecisionUser User?              @relation("BookingAdminDecisionBy", fields: [adminDecisionBy], references: [id], onDelete: Restrict)
+  proposedByUser    User?              @relation("BookingProposedBy", fields: [proposedBy], references: [id], onDelete: Restrict)
 
-  quotations     Quotation[]
-  contract       Contract?
-  invoices       Invoice[]
-  photographyJob PhotographyJob?
-  feedback       Feedback?
+  quotations       Quotation[]
+  contract         Contract?
+  invoices         Invoice[]
+  statements       BookingStatement[]
+  externalDelivery ExternalDelivery?
+  photographyJob   PhotographyJob?
+  feedback         Feedback?
 
   @@index([customerId, status], map: "idx_bookings_customer_status")
   @@index([requestedDate], map: "idx_bookings_schedule")
@@ -596,6 +685,9 @@ model Gallery {
   status          GalleryStatus @default(DRAFT)
   publishedAt     DateTime?     @map("published_at") @db.Timestamptz(6)
   publishedBy     BigInt?       @map("published_by")
+  deliveredAt     DateTime?     @map("delivered_at") @db.Timestamptz(6)
+  deliveredBy     BigInt?       @map("delivered_by")
+  deliveryNotes   String?       @map("delivery_notes") @db.Text
   accessTokenHash String?       @unique @map("access_token_hash") @db.Char(64)
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -603,6 +695,7 @@ model Gallery {
   job             PhotographyJob  @relation(fields: [jobId], references: [id], onDelete: Restrict)
   customer        CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Restrict)
   publishedByUser User?           @relation("GalleryPublishedBy", fields: [publishedBy], references: [id], onDelete: Restrict)
+  deliveredByUser User?           @relation("GalleryDeliveredBy", fields: [deliveredBy], references: [id], onDelete: Restrict)
   photoAssets     PhotoAsset[]
 
   @@index([customerId, status], map: "idx_galleries_customer_status")
@@ -610,28 +703,81 @@ model Gallery {
 }
 
 model PhotoAsset {
-  id               BigInt    @id @default(autoincrement())
-  jobId            BigInt    @map("job_id")
-  galleryId        BigInt?   @map("gallery_id")
-  uploadedBy       BigInt    @map("uploaded_by")
-  assetType        AssetType @map("asset_type")
-  filePath         String    @map("file_path") @db.VarChar(500)
-  originalFilename String    @map("original_filename") @db.VarChar(255)
-  mimeType         String    @map("mime_type") @db.VarChar(100)
-  fileSizeBytes    BigInt    @map("file_size_bytes")
-  caption          String?   @db.VarChar(255)
-  isPublished      Boolean   @default(false) @map("is_published")
-  uploadedAt       DateTime  @default(now()) @map("uploaded_at") @db.Timestamptz(6)
+  id                   BigInt            @id @default(autoincrement())
+  jobId                BigInt            @map("job_id")
+  galleryId            BigInt?           @map("gallery_id")
+  uploadedBy           BigInt            @map("uploaded_by")
+  assetType            AssetType         @map("asset_type")
+  stage                PhotoStage        @default(ORIGINAL_UPLOADED)
+  reviewStatus         PhotoReviewStatus @default(PENDING) @map("review_status")
+  reviewNotes          String?           @map("review_notes") @db.Text
+  reviewedBy           BigInt?           @map("reviewed_by")
+  reviewedAt           DateTime?         @map("reviewed_at") @db.Timestamptz(6)
+  filePath             String            @map("file_path") @db.VarChar(500)
+  originalFilename     String            @map("original_filename") @db.VarChar(255)
+  mimeType             String            @map("mime_type") @db.VarChar(100)
+  fileSizeBytes        BigInt            @map("file_size_bytes")
+  fileHash             String?           @map("file_hash") @db.Char(64)
+  width                Int?
+  height               Int?
+  category             String?           @db.VarChar(80)
+  caption              String?           @db.VarChar(255)
+  currentVersionNumber Int               @default(1) @map("current_version_number")
+  parentAssetId        BigInt?           @map("parent_asset_id")
+  revisionRequestId    BigInt?           @map("revision_request_id")
+  isPublished          Boolean           @default(false) @map("is_published")
+  deliveredAt          DateTime?         @map("delivered_at") @db.Timestamptz(6)
+  uploadedAt           DateTime          @default(now()) @map("uploaded_at") @db.Timestamptz(6)
 
   job              PhotographyJob    @relation(fields: [jobId], references: [id], onDelete: Restrict)
   gallery          Gallery?          @relation(fields: [galleryId], references: [id], onDelete: Restrict)
   uploadedByUser   User              @relation("AssetUploadedBy", fields: [uploadedBy], references: [id], onDelete: Restrict)
+  reviewedByUser   User?             @relation("AssetReviewedBy", fields: [reviewedBy], references: [id], onDelete: Restrict)
+  parentAsset      PhotoAsset?       @relation("AssetLineage", fields: [parentAssetId], references: [id], onDelete: SetNull)
+  childAssets      PhotoAsset[]      @relation("AssetLineage")
+  versions         PhotoVersion[]
   selections       PhotoSelection[]
   revisionRequests RevisionRequest[]
 
   @@index([jobId, assetType], map: "idx_photo_assets_job_type")
+  @@index([jobId, stage], map: "idx_photo_assets_job_stage")
+  @@index([parentAssetId], map: "idx_photo_assets_parent")
   @@index([galleryId], map: "idx_photo_assets_gallery")
   @@map("photo_assets")
+}
+
+model PhotoVersion {
+  id                BigInt            @id @default(autoincrement())
+  photoAssetId      BigInt            @map("photo_asset_id")
+  versionNumber     Int               @map("version_number")
+  assetType         AssetType         @map("asset_type")
+  stage             PhotoStage        @default(EDITED_UPLOADED)
+  reviewStatus      PhotoReviewStatus @default(PENDING) @map("review_status")
+  filePath          String            @map("file_path") @db.VarChar(500)
+  originalFilename  String            @map("original_filename") @db.VarChar(255)
+  mimeType          String            @map("mime_type") @db.VarChar(100)
+  fileSizeBytes     BigInt            @map("file_size_bytes")
+  fileHash          String?           @map("file_hash") @db.Char(64)
+  width             Int?
+  height            Int?
+  editingNotes      String?           @map("editing_notes") @db.Text
+  reviewNotes       String?           @map("review_notes") @db.Text
+  uploadedBy        BigInt            @map("uploaded_by")
+  reviewedBy        BigInt?           @map("reviewed_by")
+  reviewedAt        DateTime?         @map("reviewed_at") @db.Timestamptz(6)
+  revisionRequestId BigInt?           @map("revision_request_id")
+  isCurrent         Boolean           @default(true) @map("is_current")
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  photoAsset      PhotoAsset       @relation(fields: [photoAssetId], references: [id], onDelete: Restrict)
+  uploadedByUser  User             @relation("PhotoVersionUploadedBy", fields: [uploadedBy], references: [id], onDelete: Restrict)
+  reviewedByUser  User?            @relation("PhotoVersionReviewedBy", fields: [reviewedBy], references: [id], onDelete: Restrict)
+  revisionRequest RevisionRequest? @relation("VersionRevisionRequest", fields: [revisionRequestId], references: [id], onDelete: SetNull)
+
+  @@unique([photoAssetId, versionNumber], map: "uq_photo_version_number")
+  @@index([photoAssetId, isCurrent], map: "idx_photo_versions_current")
+  @@index([revisionRequestId], map: "idx_photo_versions_revision")
+  @@map("photo_versions")
 }
 
 model PhotoSelection {
@@ -663,6 +809,7 @@ model RevisionRequest {
   photoAsset    PhotoAsset      @relation(fields: [photoAssetId], references: [id], onDelete: Restrict)
   customer      CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Restrict)
   handledByUser User?           @relation("RevisionHandledBy", fields: [handledBy], references: [id], onDelete: Restrict)
+  versions      PhotoVersion[]  @relation("VersionRevisionRequest")
 
   @@index([photoAssetId, status], map: "idx_revision_requests_asset_status")
   @@index([customerId], map: "idx_revision_requests_customer")
@@ -766,4 +913,56 @@ model Expense {
   @@index([status, expenseDate], map: "idx_expenses_status_date")
   @@index([paymentMethod], map: "idx_expenses_payment_method")
   @@map("expenses")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  7. Booking Statements & External Photograph Deliveries
+// ─────────────────────────────────────────────────────────────────────────────
+
+model BookingStatement {
+  id               BigInt          @id @default(autoincrement())
+  bookingId        BigInt          @map("booking_id")
+  statementNumber  String          @unique @map("statement_number") @db.VarChar(60)
+  agreedAmount     Decimal         @map("agreed_amount") @db.Decimal(12, 2)
+  depositRequired  Decimal         @map("deposit_required") @db.Decimal(12, 2)
+  paidAmount       Decimal         @default(0) @map("paid_amount") @db.Decimal(12, 2)
+  remainingBalance Decimal         @map("remaining_balance") @db.Decimal(12, 2)
+  currencyCode     String          @default("ETB") @map("currency_code") @db.Char(3)
+  terms            String?         @db.Text
+  notes            String?         @db.Text
+  status           StatementStatus @default(ISSUED)
+  issuedBy         BigInt          @map("issued_by")
+  issuedAt         DateTime        @default(now()) @map("issued_at") @db.Timestamptz(6)
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  booking      Booking @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  issuedByUser User    @relation("StatementIssuedBy", fields: [issuedBy], references: [id], onDelete: Restrict)
+
+  @@index([bookingId, status], map: "idx_booking_statements_booking")
+  @@map("booking_statements")
+}
+
+model ExternalDelivery {
+  id                    BigInt                 @id @default(autoincrement())
+  bookingId             BigInt                 @unique @map("booking_id")
+  customerId            BigInt                 @map("customer_id")
+  channel               DeliveryChannel        @default(TELEGRAM)
+  status                ExternalDeliveryStatus @default(READY)
+  deliveredAt           DateTime?              @map("delivered_at") @db.Timestamptz(6)
+  deliveryNotes         String?                @map("delivery_notes") @db.Text
+  failureReason         String?                @map("failure_reason") @db.Text
+  customerConfirmedAt   DateTime?              @map("customer_confirmed_at") @db.Timestamptz(6)
+  customerFeedbackNotes String?                @map("customer_feedback_notes") @db.Text
+  recordedBy            BigInt                 @map("recorded_by")
+  createdAt             DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  booking        Booking         @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  customer       CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  recordedByUser User            @relation("DeliveryRecordedBy", fields: [recordedBy], references: [id], onDelete: Restrict)
+
+  @@index([customerId, status], map: "idx_external_deliveries_customer_status")
+  @@index([status, deliveredAt], map: "idx_external_deliveries_status")
+  @@map("external_deliveries")
 }

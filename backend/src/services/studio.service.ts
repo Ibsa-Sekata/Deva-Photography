@@ -1,9 +1,10 @@
-import { Prisma } from '@prisma/client';
+import { BookingStatus, Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { AppError } from '../utils/AppError';
 import { serializeData } from '../utils/serializer';
 import {
   CreateBankAccountInput,
+  CreateBlockedDateInput,
   UpdateBankAccountInput,
   UpdateStudioSettingsInput,
 } from '../validators/studio.validator';
@@ -39,12 +40,18 @@ export async function updateStudioSettings(input: {
       where: { id: existing.id },
       data: {
         ...(input.data.studioName !== undefined && { studioName: input.data.studioName }),
+        ...(input.data.studioPhone !== undefined && { studioPhone: input.data.studioPhone }),
+        ...(input.data.studioEmail !== undefined && { studioEmail: input.data.studioEmail }),
+        ...(input.data.studioAddress !== undefined && { studioAddress: input.data.studioAddress }),
         ...(input.data.depositPercentage !== undefined && {
           depositPercentage: new Prisma.Decimal(input.data.depositPercentage.toFixed(2)),
         }),
         ...(input.data.currencyCode !== undefined && { currencyCode: input.data.currencyCode }),
         ...(input.data.maxReceiptSizeMb !== undefined && {
           maxReceiptSizeMb: input.data.maxReceiptSizeMb,
+        }),
+        ...(input.data.maxPhotoSizeMb !== undefined && {
+          maxPhotoSizeMb: input.data.maxPhotoSizeMb,
         }),
         ...(input.data.acceptedReceiptFormats !== undefined && {
           acceptedReceiptFormats: input.data.acceptedReceiptFormats,
@@ -54,6 +61,15 @@ export async function updateStudioSettings(input: {
         }),
         ...(input.data.paymentReviewTargetHours !== undefined && {
           paymentReviewTargetHours: input.data.paymentReviewTargetHours,
+        }),
+        ...(input.data.workingDays !== undefined && { workingDays: input.data.workingDays }),
+        ...(input.data.workStartTime !== undefined && { workStartTime: input.data.workStartTime }),
+        ...(input.data.workEndTime !== undefined && { workEndTime: input.data.workEndTime }),
+        ...(input.data.defaultAppointmentDurationMinutes !== undefined && {
+          defaultAppointmentDurationMinutes: input.data.defaultAppointmentDurationMinutes,
+        }),
+        ...(input.data.maxConcurrentBookings !== undefined && {
+          maxConcurrentBookings: input.data.maxConcurrentBookings,
         }),
         updatedBy: input.adminUserId,
       },
@@ -237,4 +253,142 @@ export async function setBankAccountActiveStatus(input: {
   });
 
   return serializeData(updated);
+}
+
+export async function listBlockedDates() {
+  const blockedDates = await prisma.studioBlockedDate.findMany({
+    orderBy: { blockedDate: 'asc' },
+  });
+  return serializeData(blockedDates);
+}
+
+export async function addBlockedDate(input: {
+  adminUserId: bigint;
+  data: CreateBlockedDateInput;
+  ipAddress?: string;
+}) {
+  const target = new Date(`${input.data.blockedDate}T00:00:00.000Z`);
+  const existing = await prisma.studioBlockedDate.findUnique({
+    where: { blockedDate: target },
+  });
+  if (existing) {
+    throw AppError.conflict('This date is already marked as unavailable.', 'DATE_ALREADY_BLOCKED');
+  }
+
+  const created = await prisma.$transaction(async (tx) => {
+    const blocked = await tx.studioBlockedDate.create({
+      data: {
+        blockedDate: target,
+        reason: input.data.reason ?? null,
+        createdBy: input.adminUserId,
+      },
+    });
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: 'STUDIO_BLOCKED_DATE_ADDED',
+      entityType: 'studio_blocked_dates',
+      entityId: blocked.id,
+      newValues: { blockedDate: input.data.blockedDate, reason: blocked.reason },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    return blocked;
+  });
+
+  return serializeData(created);
+}
+
+export async function removeBlockedDate(input: {
+  adminUserId: bigint;
+  blockedDateId: bigint;
+  ipAddress?: string;
+}) {
+  const existing = await prisma.studioBlockedDate.findUnique({
+    where: { id: input.blockedDateId },
+  });
+  if (!existing) {
+    throw AppError.notFound('Blocked date entry not found.', 'BLOCKED_DATE_NOT_FOUND');
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.studioBlockedDate.delete({ where: { id: input.blockedDateId } });
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: 'STUDIO_BLOCKED_DATE_REMOVED',
+      entityType: 'studio_blocked_dates',
+      entityId: input.blockedDateId,
+      oldValues: {
+        blockedDate: existing.blockedDate.toISOString().slice(0, 10),
+        reason: existing.reason,
+      },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+  });
+}
+
+export async function getPublicAvailability(query: { fromDate?: string; toDate?: string }) {
+  const settings = await prisma.studioSetting.findFirst({ orderBy: { id: 'asc' } });
+  const now = new Date();
+  const start = query.fromDate
+    ? new Date(`${query.fromDate}T00:00:00.000Z`)
+    : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const end = query.toDate
+    ? new Date(`${query.toDate}T00:00:00.000Z`)
+    : new Date(start.getTime() + 60 * 24 * 60 * 60 * 1000);
+
+  const [blockedDates, bookedSlots] = await Promise.all([
+    prisma.studioBlockedDate.findMany({
+      where: { blockedDate: { gte: start, lte: end } },
+      select: { blockedDate: true, reason: true },
+      orderBy: { blockedDate: 'asc' },
+    }),
+    prisma.booking.findMany({
+      where: {
+        requestedDate: { gte: start, lte: end },
+        status: {
+          in: [
+            BookingStatus.CONFIRMED,
+            BookingStatus.PARTIALLY_PAID,
+            BookingStatus.IN_PROGRESS,
+          ],
+        },
+      },
+      select: {
+        requestedDate: true,
+        requestedStartTime: true,
+        durationMinutes: true,
+        service: { select: { durationMinutes: true } },
+        package: { select: { durationMinutes: true } },
+      },
+      orderBy: [{ requestedDate: 'asc' }, { requestedStartTime: 'asc' }],
+    }),
+  ]);
+
+  const defaultDuration = settings?.defaultAppointmentDurationMinutes ?? 60;
+
+  return serializeData({
+    workingDays: settings?.workingDays ?? [1, 2, 3, 4, 5, 6],
+    workStartTime: settings?.workStartTime ?? '09:00',
+    workEndTime: settings?.workEndTime ?? '18:00',
+    defaultAppointmentDurationMinutes: defaultDuration,
+    maxConcurrentBookings: settings?.maxConcurrentBookings ?? 1,
+    blockedDates: blockedDates.map((b) => ({
+      date: b.blockedDate.toISOString().slice(0, 10),
+      reason: b.reason,
+    })),
+    occupiedSlots: bookedSlots.map((b) => ({
+      date: b.requestedDate.toISOString().slice(0, 10),
+      startTime: b.requestedStartTime
+        ? b.requestedStartTime.toISOString().slice(11, 16)
+        : null,
+      durationMinutes:
+        b.durationMinutes ??
+        b.package?.durationMinutes ??
+        b.service?.durationMinutes ??
+        defaultDuration,
+    })),
+  });
 }

@@ -18,6 +18,7 @@ import {
   ProtectedImage,
 } from '../../components/common/ProtectedMedia';
 import StatusBadge from '../../components/common/StatusBadge';
+import TelegramContactBadge from '../../components/common/TelegramContactBadge';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import {
@@ -147,13 +148,23 @@ export default function AdminPaymentsPage() {
                 <tbody className="divide-y divide-slate-100 bg-white">
                   {payments.map((p) => (
                     <tr key={p.id} className="hover:bg-slate-50/70">
-                      <td className="px-5 py-4">
+                      <td className="px-5 py-4 space-y-1">
                         <p className="font-semibold text-studio-navy">
                           {p.customer?.user?.fullName ?? 'Customer'}
                         </p>
                         <p className="text-xs text-slate-500">
                           {p.invoice?.invoiceNumber ?? `Invoice #${p.invoiceId}`}
                         </p>
+                        <TelegramContactBadge
+                          compact
+                          showMissingText={false}
+                          username={
+                            p.customer?.user?.telegramUsername ?? p.customer?.telegramUsername
+                          }
+                          telegramLink={
+                            p.customer?.user?.telegramLink ?? p.customer?.telegramLink
+                          }
+                        />
                       </td>
                       <td className="px-5 py-4">
                         <p className="font-medium text-slate-800">{p.bankName}</p>

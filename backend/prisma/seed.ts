@@ -14,6 +14,9 @@ async function main(): Promise<void> {
     const settings = await prisma.studioSetting.create({
       data: {
         studioName: 'Deva Photography Studio',
+        studioPhone: '+251911000000',
+        studioEmail: 'contact@devaphotography.local',
+        studioAddress: 'Addis Ababa, Ethiopia',
         depositPercentage: 30.0,
         currencyCode: 'ETB',
         maxReceiptSizeMb: 10,

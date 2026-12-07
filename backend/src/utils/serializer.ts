@@ -1,4 +1,5 @@
 import { Prisma, UserRole } from '@prisma/client';
+import { buildTelegramLink } from './contact';
 
 export type Serialized<T> = T extends bigint
   ? string
@@ -66,7 +67,7 @@ export function jsonReplacer(_key: string, value: unknown): unknown {
 export interface UserDtoSource {
   id: bigint;
   fullName: string;
-  email: string;
+  email: string | null;
   phone: string | null;
   role: UserRole;
   isActive: boolean;
@@ -77,6 +78,7 @@ export interface UserDtoSource {
   updatedAt: Date;
   customerProfile?: {
     id: bigint;
+    telegramUsername?: string | null;
     address: string | null;
     preferredContactMethod: string | null;
     profileNotes: string | null;
@@ -98,20 +100,38 @@ export interface UserDtoSource {
  * and reset tokens are never exposed in API responses.
  */
 export function toUserDto(user: UserDtoSource) {
+  const enrichedCustomerProfile =
+    user.customerProfile !== undefined && user.customerProfile !== null
+      ? {
+          ...user.customerProfile,
+          telegramUsername: user.customerProfile.telegramUsername ?? null,
+          telegramLink: buildTelegramLink(user.customerProfile.telegramUsername),
+        }
+      : user.customerProfile;
+
+  const needsContactSetup =
+    user.role === UserRole.CUSTOMER &&
+    (!user.phone || !user.customerProfile?.telegramUsername);
+
   return serializeData({
     id: user.id,
     fullName: user.fullName,
     email: user.email,
     phone: user.phone,
+    ...(user.customerProfile !== undefined && {
+      telegramUsername: user.customerProfile?.telegramUsername ?? null,
+      telegramLink: buildTelegramLink(user.customerProfile?.telegramUsername),
+    }),
     role: user.role,
     isActive: user.isActive,
     mustChangePassword: user.mustChangePassword,
+    needsContactSetup,
     emailVerifiedAt: user.emailVerifiedAt,
     lastLoginAt: user.lastLoginAt,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
     ...(user.customerProfile !== undefined && {
-      customerProfile: user.customerProfile,
+      customerProfile: enrichedCustomerProfile,
     }),
     ...(user.photographerProfile !== undefined && {
       photographerProfile: user.photographerProfile,

@@ -27,10 +27,10 @@ export function getRoleDashboardPath(role: UserRole): string {
   switch (role) {
     case 'ADMIN':
       return '/admin';
-    case 'PHOTOGRAPHER':
-      return '/photographer';
     case 'CUSTOMER':
       return '/customer';
+    default:
+      return '/login';
   }
 }
 

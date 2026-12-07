@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
-import { KeyRound, Loader2, Save, User as UserIcon } from 'lucide-react';
+import { AlertTriangle, KeyRound, Loader2, Save, User as UserIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { z } from 'zod';
+import TelegramContactBadge from '../components/common/TelegramContactBadge';
 import DashboardLayout from '../layouts/DashboardLayout';
 import { useAuth } from '../context/AuthContext';
 import { getApiErrorMessage, notifyNavigationLoadError } from '../services/api';
@@ -19,11 +20,23 @@ const profileSchema = z.object({
       message: 'Phone must be 7–30 characters.',
     })
     .optional(),
+  telegramUsername: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/^@+/, '').toLowerCase())
+    .refine((v) => v === '' || /^[a-z0-9_]{5,32}$/.test(v), {
+      message: 'Telegram username must be 5–32 letters, digits, or underscores.',
+    })
+    .optional(),
+  email: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), {
+      message: 'Please enter a valid email address.',
+    })
+    .optional(),
   address: z.string().trim().max(255).optional(),
   preferredContactMethod: z.string().trim().max(30).optional(),
-  specialization: z.string().trim().max(150).optional(),
-  bio: z.string().trim().max(2000).optional(),
-  availabilityNotes: z.string().trim().max(1000).optional(),
 });
 
 type ProfileValues = z.infer<typeof profileSchema>;
@@ -36,6 +49,7 @@ export default function ProfilePage() {
     register,
     handleSubmit,
     reset,
+    watch,
     setError,
     formState: { errors, isSubmitting },
   } = useForm<ProfileValues>();
@@ -48,11 +62,11 @@ export default function ProfilePage() {
         reset({
           fullName: me.fullName,
           phone: me.phone ?? '',
+          telegramUsername:
+            me.telegramUsername ?? me.customerProfile?.telegramUsername ?? '',
+          email: me.email ?? '',
           address: me.customerProfile?.address ?? '',
-          preferredContactMethod: me.customerProfile?.preferredContactMethod ?? 'EMAIL',
-          specialization: me.photographerProfile?.specialization ?? '',
-          bio: me.photographerProfile?.bio ?? '',
-          availabilityNotes: me.photographerProfile?.availabilityNotes ?? '',
+          preferredContactMethod: me.customerProfile?.preferredContactMethod ?? 'TELEGRAM',
         });
       })
       .catch((err) => notifyNavigationLoadError(err, 'Failed to load profile.'))
@@ -67,6 +81,12 @@ export default function ProfilePage() {
 
   if (!user) return null;
 
+  const watchedTelegram = watch('telegramUsername');
+  const currentTelegram =
+    watchedTelegram !== undefined
+      ? watchedTelegram
+      : user.telegramUsername ?? user.customerProfile?.telegramUsername ?? '';
+
   const onSubmit = async (values: ProfileValues) => {
     if (!validateWithZod(profileSchema, values, setError)) {
       return;
@@ -76,14 +96,11 @@ export default function ProfilePage() {
       await updateMyProfileRequest({
         fullName: values.fullName.trim(),
         phone: values.phone?.trim() || null,
+        email: values.email?.trim() || null,
         ...(user.role === 'CUSTOMER' && {
+          telegramUsername: values.telegramUsername?.trim() || null,
           address: values.address?.trim() || null,
           preferredContactMethod: values.preferredContactMethod?.trim() || null,
-        }),
-        ...(user.role === 'PHOTOGRAPHER' && {
-          specialization: values.specialization?.trim() || null,
-          bio: values.bio?.trim() || null,
-          availabilityNotes: values.availabilityNotes?.trim() || null,
         }),
       });
       await refreshUser();
@@ -100,7 +117,7 @@ export default function ProfilePage() {
           <div>
             <h1 className="font-serif text-2xl font-bold text-studio-navy">My Profile</h1>
             <p className="mt-1 text-sm text-slate-500">
-              Manage your personal contact information and role-specific studio details.
+              Manage your personal contact information, phone number, and Telegram delivery handle.
             </p>
           </div>
           <Link to="/change-password" className="studio-btn-outline">
@@ -108,6 +125,21 @@ export default function ProfilePage() {
             Change Password
           </Link>
         </div>
+
+        {user.role === 'CUSTOMER' && user.needsContactSetup && (
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+              <div>
+                <p className="font-bold">Telegram Contact Setup Needed</p>
+                <p className="mt-1 text-amber-800">
+                  Please add your Telegram username below so our studio can send your finished
+                  photographs directly via Telegram.
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="studio-card p-6 sm:p-8">
           {loadingProfile ? (
@@ -117,17 +149,22 @@ export default function ProfilePage() {
             </div>
           ) : (
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
-              <div className="flex items-center gap-4 border-b border-slate-100 pb-5">
-                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-studio-navy text-brand-400">
-                  <UserIcon className="h-7 w-7" />
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-5">
+                <div className="flex items-center gap-4">
+                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-studio-navy text-brand-400">
+                    <UserIcon className="h-7 w-7" />
+                  </div>
+                  <div>
+                    <p className="text-base font-bold text-studio-navy">{user.fullName}</p>
+                    <p className="text-sm text-slate-500">
+                      {user.phone || user.email || 'Account'} ·{' '}
+                      <span className="font-semibold text-brand-600">{user.role}</span>
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-base font-bold text-studio-navy">{user.fullName}</p>
-                  <p className="text-sm text-slate-500">
-                    {user.email} ·{' '}
-                    <span className="font-semibold text-brand-600">{user.role}</span>
-                  </p>
-                </div>
+                {user.role === 'CUSTOMER' && (
+                  <TelegramContactBadge username={currentTelegram} />
+                )}
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
@@ -154,13 +191,53 @@ export default function ProfilePage() {
                     </p>
                   )}
                 </div>
+
+                {user.role === 'CUSTOMER' && (
+                  <div>
+                    <label
+                      htmlFor="telegramUsername"
+                      className="block text-sm font-semibold text-slate-700"
+                    >
+                      Telegram Username
+                    </label>
+                    <input
+                      id="telegramUsername"
+                      placeholder="e.g. abebe_studio (without @)"
+                      className="studio-input mt-1.5"
+                      {...register('telegramUsername')}
+                    />
+                    {errors.telegramUsername && (
+                      <p className="mt-1 text-xs font-medium text-rose-600">
+                        {errors.telegramUsername.message}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <div>
+                  <label htmlFor="email" className="block text-sm font-semibold text-slate-700">
+                    Email {user.role === 'CUSTOMER' ? '(Optional)' : ''}
+                  </label>
+                  <input
+                    id="email"
+                    type="email"
+                    placeholder="Optional email address"
+                    className="studio-input mt-1.5"
+                    {...register('email')}
+                  />
+                  {errors.email && (
+                    <p className="mt-1 text-xs font-medium text-rose-600">
+                      {errors.email.message}
+                    </p>
+                  )}
+                </div>
               </div>
 
               {user.role === 'CUSTOMER' && (
-                <div className="grid gap-4 sm:grid-cols-2 pt-2 border-t border-slate-100">
+                <div className="grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
                   <div>
                     <label htmlFor="address" className="block text-sm font-semibold text-slate-700">
-                      Address
+                      Address (Optional)
                     </label>
                     <input id="address" className="studio-input mt-1.5" {...register('address')} />
                   </div>
@@ -176,54 +253,11 @@ export default function ProfilePage() {
                       className="studio-input mt-1.5"
                       {...register('preferredContactMethod')}
                     >
-                      <option value="EMAIL">Email</option>
+                      <option value="TELEGRAM">Telegram</option>
                       <option value="PHONE">Phone</option>
                       <option value="WHATSAPP">WhatsApp</option>
+                      <option value="EMAIL">Email</option>
                     </select>
-                  </div>
-                </div>
-              )}
-
-              {user.role === 'PHOTOGRAPHER' && (
-                <div className="space-y-4 pt-2 border-t border-slate-100">
-                  <div>
-                    <label
-                      htmlFor="specialization"
-                      className="block text-sm font-semibold text-slate-700"
-                    >
-                      Specialization
-                    </label>
-                    <input
-                      id="specialization"
-                      placeholder="e.g., Wedding, Studio Portraits, Events"
-                      className="studio-input mt-1.5"
-                      {...register('specialization')}
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="bio" className="block text-sm font-semibold text-slate-700">
-                      Bio
-                    </label>
-                    <textarea
-                      id="bio"
-                      rows={3}
-                      className="studio-input mt-1.5"
-                      {...register('bio')}
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="availabilityNotes"
-                      className="block text-sm font-semibold text-slate-700"
-                    >
-                      Availability Notes
-                    </label>
-                    <textarea
-                      id="availabilityNotes"
-                      rows={2}
-                      className="studio-input mt-1.5"
-                      {...register('availabilityNotes')}
-                    />
                   </div>
                 </div>
               )}

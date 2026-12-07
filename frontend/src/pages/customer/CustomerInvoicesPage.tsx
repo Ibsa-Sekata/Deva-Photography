@@ -25,6 +25,7 @@ import {
   notifyNavigationLoadError,
 } from '../../services/api';
 import {
+  downloadDocumentPdf,
   fetchMyInvoices,
   submitPaymentClaim,
   uploadPaymentReceipt,
@@ -536,6 +537,20 @@ export default function CustomerInvoicesPage() {
                           {inv.currencyCode} {inv.balanceDue}
                         </p>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void downloadDocumentPdf(
+                            'invoice',
+                            inv.id,
+                            `${inv.invoiceNumber}.pdf`
+                          )
+                        }
+                        className="studio-btn-outline text-xs"
+                      >
+                        <Download className="h-4 w-4" />
+                        Download PDF
+                      </button>
                       {Number(inv.balanceDue) > 0 && inv.status !== 'VOID' && (
                         <button
                           type="button"

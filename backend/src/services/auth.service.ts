@@ -3,6 +3,10 @@ import { env } from '../config/env';
 import { prisma } from '../config/prisma';
 import { AppError } from '../utils/AppError';
 import {
+  normalizePhoneNumber,
+  normalizeTelegramUsername,
+} from '../utils/contact';
+import {
   generateRandomToken,
   hashPassword,
   sha256Hex,
@@ -17,22 +21,56 @@ import { sendPasswordResetEmail } from './mailer.service';
 
 export interface RegisterCustomerInput {
   fullName: string;
-  email: string;
-  phone?: string;
+  phone: string;
+  telegramUsername: string;
   password: string;
+  email?: string | null;
   address?: string;
   preferredContactMethod?: string;
   ipAddress?: string;
 }
 
 export async function registerCustomer(input: RegisterCustomerInput) {
-  const existing = await prisma.user.findUnique({
-    where: { email: input.email },
-    select: { id: true },
-  });
+  const normalizedPhone = normalizePhoneNumber(input.phone);
+  const normalizedTelegram = normalizeTelegramUsername(input.telegramUsername);
+  const normalizedEmail = input.email ? input.email.trim().toLowerCase() : null;
 
-  if (existing) {
-    throw AppError.conflict('An account with this email already exists.', 'EMAIL_ALREADY_EXISTS');
+  const [existingPhone, existingTelegram, existingEmail] = await Promise.all([
+    prisma.user.findUnique({
+      where: { phone: normalizedPhone },
+      select: { id: true },
+    }),
+    prisma.customerProfile.findFirst({
+      where: {
+        telegramUsername: { equals: normalizedTelegram, mode: 'insensitive' },
+      },
+      select: { id: true },
+    }),
+    normalizedEmail
+      ? prisma.user.findUnique({
+          where: { email: normalizedEmail },
+          select: { id: true },
+        })
+      : Promise.resolve(null),
+  ]);
+
+  if (existingPhone) {
+    throw AppError.conflict(
+      'An account with this phone number already exists.',
+      'PHONE_ALREADY_EXISTS'
+    );
+  }
+  if (existingTelegram) {
+    throw AppError.conflict(
+      'An account with this Telegram username already exists.',
+      'TELEGRAM_USERNAME_EXISTS'
+    );
+  }
+  if (existingEmail) {
+    throw AppError.conflict(
+      'An account with this email already exists.',
+      'EMAIL_ALREADY_EXISTS'
+    );
   }
 
   const passwordHash = await hashPassword(input.password);
@@ -41,8 +79,8 @@ export async function registerCustomer(input: RegisterCustomerInput) {
     const user = await tx.user.create({
       data: {
         fullName: input.fullName,
-        email: input.email,
-        phone: input.phone ?? null,
+        email: normalizedEmail,
+        phone: normalizedPhone,
         passwordHash,
         role: UserRole.CUSTOMER,
         isActive: true,
@@ -50,8 +88,9 @@ export async function registerCustomer(input: RegisterCustomerInput) {
         tokenVersion: 1,
         customerProfile: {
           create: {
+            telegramUsername: normalizedTelegram,
             address: input.address ?? null,
-            preferredContactMethod: input.preferredContactMethod ?? null,
+            preferredContactMethod: input.preferredContactMethod ?? 'TELEGRAM',
           },
         },
       },
@@ -66,7 +105,8 @@ export async function registerCustomer(input: RegisterCustomerInput) {
       entityType: 'users',
       entityId: user.id,
       newValues: {
-        email: user.email,
+        phone: user.phone,
+        telegramUsername: normalizedTelegram,
         role: user.role,
       },
       ipAddress: input.ipAddress,
@@ -84,7 +124,7 @@ export async function registerCustomer(input: RegisterCustomerInput) {
 
   await notifyActiveAdmins({
     title: `New Customer Registered`,
-    message: `${createdUser.fullName} registered a new customer account.`,
+    message: `${createdUser.fullName} (@${normalizedTelegram}) registered a new customer account.`,
     type: 'USER',
     relatedEntityType: 'users',
     relatedEntityId: createdUser.id,
@@ -98,21 +138,53 @@ export async function registerCustomer(input: RegisterCustomerInput) {
 }
 
 export async function loginUser(input: {
-  email: string;
+  phone?: string;
+  email?: string;
+  identifier?: string;
   password: string;
   ipAddress?: string;
 }) {
-  const user = await prisma.user.findUnique({
-    where: { email: input.email },
-    include: {
-      customerProfile: true,
-      photographerProfile: true,
-    },
-  });
+  const rawLogin = (input.phone || input.email || input.identifier || '').trim();
+  const isEmailLogin = rawLogin.includes('@') && !rawLogin.startsWith('@');
+
+  let user = null;
+  if (isEmailLogin) {
+    user = await prisma.user.findUnique({
+      where: { email: rawLogin.toLowerCase() },
+      include: {
+        customerProfile: true,
+        photographerProfile: true,
+      },
+    });
+  } else {
+    let normalizedPhone: string | null = null;
+    try {
+      normalizedPhone = normalizePhoneNumber(rawLogin);
+    } catch {
+      normalizedPhone = null;
+    }
+
+    if (normalizedPhone) {
+      user = await prisma.user.findUnique({
+        where: { phone: normalizedPhone },
+        include: {
+          customerProfile: true,
+          photographerProfile: true,
+        },
+      });
+    }
+  }
 
   if (!user) {
     await verifyDummyPassword(input.password);
-    throw AppError.unauthorized('Invalid email or password.', 'INVALID_CREDENTIALS');
+    throw AppError.unauthorized('Invalid phone number or password.', 'INVALID_CREDENTIALS');
+  }
+
+  if (user.role === UserRole.PHOTOGRAPHER) {
+    throw AppError.forbidden(
+      'Photographer accounts have been retired from active login.',
+      'ROLE_RETIRED'
+    );
   }
 
   const passwordValid = await verifyPassword(input.password, user.passwordHash);
@@ -128,7 +200,7 @@ export async function loginUser(input: {
       },
       ipAddress: input.ipAddress,
     });
-    throw AppError.unauthorized('Invalid email or password.', 'INVALID_CREDENTIALS');
+    throw AppError.unauthorized('Invalid phone number or password.', 'INVALID_CREDENTIALS');
   }
 
   const updatedUser = await prisma.$transaction(async (tx) => {
@@ -302,7 +374,7 @@ export async function requestPasswordReset(input: {
     },
   });
 
-  if (!user || !user.isActive) {
+  if (!user || !user.isActive || !user.email) {
     return;
   }
 

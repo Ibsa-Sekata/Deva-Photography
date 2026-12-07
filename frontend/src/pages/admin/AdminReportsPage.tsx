@@ -9,6 +9,7 @@ import {
   FileSpreadsheet,
   FileText,
   Loader2,
+  Send,
   ShieldAlert,
   Star,
   TrendingUp,
@@ -38,26 +39,31 @@ import PageHeader from '../../components/common/PageHeader';
 import StarRating from '../../components/common/StarRating';
 import StatCard from '../../components/common/StatCard';
 import StatusBadge from '../../components/common/StatusBadge';
+import TelegramContactBadge from '../../components/common/TelegramContactBadge';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import {
   downloadReportCsv,
   downloadReportPdf,
   fetchBookingsReport,
+  fetchCustomerHistoryReport,
   fetchCustomersReport,
+  fetchDeliveriesReport,
   fetchExpensesReport,
   fetchFinancialReport,
   fetchOverviewReport,
-  fetchPhotographersReport,
+  fetchServicesPopularityReport,
 } from '../../services/report.service';
 import type {
   BookingsReportData,
+  CustomerHistoryReportData,
   CustomersReportData,
+  DeliveriesReportData,
   ExpensesReportData,
   FinancialReportData,
   OverviewReportData,
-  PhotographersReportData,
   ReportDatePreset,
+  ServicesPopularityReportData,
 } from '../../types';
 
 const PRESET_OPTIONS: Array<{ value: ReportDatePreset; label: string }> = [
@@ -76,7 +82,9 @@ type ReportTab =
   | 'financial'
   | 'bookings'
   | 'expenses'
-  | 'photographers'
+  | 'deliveries'
+  | 'services'
+  | 'customer-history'
   | 'customers';
 
 const CHART_COLORS = ['#C69749', '#0F172A', '#7C3AED', '#10B981', '#E11D48', '#0EA5E9'];
@@ -109,8 +117,11 @@ export default function AdminReportsPage() {
   const [financial, setFinancial] = useState<FinancialReportData | null>(null);
   const [bookingsReport, setBookingsReport] = useState<BookingsReportData | null>(null);
   const [expensesReport, setExpensesReport] = useState<ExpensesReportData | null>(null);
-  const [photographersReport, setPhotographersReport] =
-    useState<PhotographersReportData | null>(null);
+  const [deliveriesReport, setDeliveriesReport] = useState<DeliveriesReportData | null>(null);
+  const [servicesReport, setServicesReport] =
+    useState<ServicesPopularityReportData | null>(null);
+  const [customerHistoryReport, setCustomerHistoryReport] =
+    useState<CustomerHistoryReportData | null>(null);
   const [customersReport, setCustomersReport] = useState<CustomersReportData | null>(null);
 
   const buildParams = useCallback(
@@ -132,19 +143,23 @@ export default function AdminReportsPage() {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const [ov, fin, bk, exp, ph, cust] = await Promise.all([
+      const [ov, fin, bk, exp, deliv, svc, hist, cust] = await Promise.all([
         fetchOverviewReport(buildParams(1)),
         fetchFinancialReport(buildParams(1)),
         fetchBookingsReport(buildParams(bookingsPage)),
         fetchExpensesReport(buildParams(expensesPage)),
-        fetchPhotographersReport(buildParams(1)),
+        fetchDeliveriesReport(buildParams(1)),
+        fetchServicesPopularityReport(buildParams(1)),
+        fetchCustomerHistoryReport(buildParams(1)),
         fetchCustomersReport(buildParams(1)),
       ]);
       setOverview(ov);
       setFinancial(fin);
       setBookingsReport(bk);
       setExpensesReport(exp);
-      setPhotographersReport(ph);
+      setDeliveriesReport(deliv);
+      setServicesReport(svc);
+      setCustomerHistoryReport(hist);
       setCustomersReport(cust);
     } catch (err) {
       const msg = notifyNavigationLoadError(err, 'Failed to load studio reports.');
@@ -165,7 +180,13 @@ export default function AdminReportsPage() {
   };
 
   const handleCsvExport = async (
-    section: 'financial' | 'bookings' | 'expenses' | 'photographers'
+    section:
+      | 'financial'
+      | 'bookings'
+      | 'expenses'
+      | 'deliveries'
+      | 'services'
+      | 'customer-history'
   ) => {
     setExporting(`csv-${section}`);
     try {
@@ -199,7 +220,7 @@ export default function AdminReportsPage() {
         <PageHeader
           eyebrow="Executive Analytics"
           title="Studio Reports & Analytics"
-          subtitle="Database-verified revenue (approved payments only), active expenses, booking pipelines, photographer performance, and customer feedback."
+          subtitle="Database-verified revenue (approved payments only), active expenses, booking pipelines, external deliveries, service popularity, and customer history."
           actions={
             <div className="flex flex-wrap gap-2">
               <button
@@ -220,7 +241,11 @@ export default function AdminReportsPage() {
                 disabled={Boolean(exporting)}
                 onClick={() =>
                   handleCsvExport(
-                    tab === 'bookings' || tab === 'expenses' || tab === 'photographers'
+                    tab === 'bookings' ||
+                      tab === 'expenses' ||
+                      tab === 'deliveries' ||
+                      tab === 'services' ||
+                      tab === 'customer-history'
                       ? tab
                       : 'financial'
                   )
@@ -308,8 +333,10 @@ export default function AdminReportsPage() {
                 ['financial', 'Financials & Cash Flow'],
                 ['bookings', 'Bookings'],
                 ['expenses', 'Expenses'],
-                ['photographers', 'Photographers'],
-                ['customers', 'Customers & Feedback'],
+                ['deliveries', 'Deliveries'],
+                ['services', 'Service Popularity'],
+                ['customer-history', 'Customer History'],
+                ['customers', 'Feedback & Acquisition'],
               ] as Array<[ReportTab, string]>
             ).map(([key, label]) => (
               <button
@@ -585,11 +612,11 @@ export default function AdminReportsPage() {
                 <div className="studio-card p-6 space-y-4">
                   <div className="flex items-center justify-between">
                     <h3 className="font-serif text-lg font-bold text-studio-navy">
-                      Customers, Photographers &amp; Ratings
+                      Customers, Deliveries &amp; Ratings
                     </h3>
                     <button
                       type="button"
-                      onClick={() => setTab('photographers')}
+                      onClick={() => setTab('deliveries')}
                       className="text-xs font-semibold text-brand-600 hover:underline"
                     >
                       View Details →
@@ -617,16 +644,16 @@ export default function AdminReportsPage() {
                       </p>
                     </div>
                     <div className="rounded-xl bg-slate-50 p-3">
-                      <p className="text-slate-500">Photographer Jobs</p>
+                      <p className="text-slate-500">External Deliveries</p>
                       <p className="font-semibold text-studio-navy">
-                        {overview.photographers.summary.assignedJobs} assigned ·{' '}
-                        {overview.photographers.summary.completedJobs} completed
+                        {overview.deliveries?.summary.totalDeliveries ?? 0} total ·{' '}
+                        {overview.deliveries?.summary.customerConfirmedCount ?? 0} confirmed
                       </p>
                     </div>
                     <div className="rounded-xl bg-slate-50 p-3">
-                      <p className="text-slate-500">Job Completion Rate</p>
+                      <p className="text-slate-500">Delivery Completion Rate</p>
                       <p className="font-serif text-xl font-bold text-emerald-700">
-                        {overview.photographers.summary.overallCompletionRate}%
+                        {overview.deliveries?.summary.completionRate ?? 0}%
                       </p>
                     </div>
                   </div>
@@ -1004,35 +1031,41 @@ export default function AdminReportsPage() {
               </div>
             )}
 
-            {/* PHOTOGRAPHER PERFORMANCE TAB */}
-            {tab === 'photographers' && photographersReport && (
+            {/* EXTERNAL DELIVERIES REPORT TAB */}
+            {tab === 'deliveries' && deliveriesReport && (
               <div className="space-y-6">
                 <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                   <StatCard
-                    title="Assigned Jobs"
-                    value={photographersReport.summary.assignedJobs}
-                    subtitle={`${photographersReport.summary.totalPhotographers} photographer(s)`}
-                    icon={Briefcase}
+                    title="Total Deliveries"
+                    value={deliveriesReport.summary.totalDeliveries}
+                    subtitle={`${deliveriesReport.summary.readyCount} ready`}
+                    icon={Send}
                     accent="navy"
                   />
                   <StatCard
-                    title="Completed Jobs"
-                    value={photographersReport.summary.completedJobs}
-                    subtitle="Finished production shoots"
-                    icon={Camera}
+                    title="Sent & Confirmed"
+                    value={
+                      deliveriesReport.summary.sentCount +
+                      deliveriesReport.summary.customerConfirmedCount
+                    }
+                    subtitle={`${deliveriesReport.summary.customerConfirmedCount} customer confirmed`}
+                    icon={TrendingUp}
                     accent="emerald"
                   />
                   <StatCard
-                    title="Jobs Needing Revisions"
-                    value={photographersReport.summary.jobsRequiringRevisions}
-                    subtitle={`${photographersReport.summary.activeJobs} active jobs`}
+                    title="Failed / Retrying"
+                    value={
+                      deliveriesReport.summary.failedCount +
+                      deliveriesReport.summary.retryingCount
+                    }
+                    subtitle={`${deliveriesReport.summary.pendingCustomerConfirmationCount} awaiting confirm`}
                     icon={ShieldAlert}
                     accent="purple"
                   />
                   <StatCard
-                    title="Overall Completion Rate"
-                    value={`${photographersReport.summary.overallCompletionRate}%`}
-                    subtitle="Completed / assigned"
+                    title="Delivery Rate"
+                    value={`${deliveriesReport.summary.completionRate}%`}
+                    subtitle="Sent or confirmed"
                     icon={TrendingUp}
                     accent="gold"
                   />
@@ -1041,89 +1074,181 @@ export default function AdminReportsPage() {
                 <div className="studio-card p-6 space-y-4">
                   <div className="flex items-center justify-between">
                     <h2 className="font-serif text-lg font-bold text-studio-navy">
-                      Jobs Assigned vs Completed per Photographer
+                      Delivery Channel Breakdown
                     </h2>
                     <button
                       type="button"
-                      onClick={() => handleCsvExport('photographers')}
+                      onClick={() => handleCsvExport('deliveries')}
                       className="studio-btn-outline px-3 py-1.5 text-xs"
                     >
                       <Download className="h-3.5 w-3.5" />
-                      Photographers CSV
+                      Deliveries CSV
                     </button>
                   </div>
-                  {photographersReport.photographers.length > 0 ? (
-                    <div className="h-72 w-full">
+                  {deliveriesReport.byChannel.length > 0 ? (
+                    <div className="h-64 w-full">
                       <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={photographersReport.photographers}>
+                        <BarChart data={deliveriesReport.byChannel}>
                           <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                          <XAxis dataKey="fullName" tick={{ fontSize: 12 }} />
+                          <XAxis dataKey="channel" tick={{ fontSize: 12 }} />
                           <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
                           <Tooltip />
-                          <Legend />
-                          <Bar
-                            dataKey="assignedJobs"
-                            name="Assigned"
-                            fill="#0F172A"
-                            radius={[4, 4, 0, 0]}
-                          />
-                          <Bar
-                            dataKey="completedJobs"
-                            name="Completed"
-                            fill="#10B981"
-                            radius={[4, 4, 0, 0]}
-                          />
-                          <Bar
-                            dataKey="jobsRequiringRevisions"
-                            name="Revisions"
-                            fill="#C69749"
-                            radius={[4, 4, 0, 0]}
-                          />
+                          <Bar dataKey="count" name="Deliveries" fill="#0EA5E9" radius={[4, 4, 0, 0]} />
                         </BarChart>
                       </ResponsiveContainer>
                     </div>
                   ) : (
                     <EmptyState
-                      icon={Users}
-                      title="No photographer assignments in range"
-                      description="Assign photographers to confirmed jobs to monitor throughput and completion rates."
+                      icon={Send}
+                      title="No delivery records in range"
+                      description="External photo delivery statuses recorded via Telegram or social channels will appear here."
                     />
                   )}
                 </div>
+              </div>
+            )}
+
+            {/* SERVICE & PACKAGE POPULARITY TAB */}
+            {tab === 'services' && servicesReport && (
+              <div className="space-y-6">
+                <section className="grid gap-4 sm:grid-cols-3">
+                  <StatCard
+                    title="Catalog Services"
+                    value={servicesReport.summary.totalServices}
+                    icon={Camera}
+                    accent="navy"
+                  />
+                  <StatCard
+                    title="Bookings in Range"
+                    value={servicesReport.summary.totalBookings}
+                    icon={CalendarDays}
+                    accent="gold"
+                  />
+                  <StatCard
+                    title="Verified Service Revenue"
+                    value={formatCurrency(currency, servicesReport.summary.totalRevenue)}
+                    icon={TrendingUp}
+                    accent="emerald"
+                  />
+                </section>
 
                 <div className="studio-card overflow-hidden">
+                  <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+                    <h2 className="font-serif text-lg font-bold text-studio-navy">
+                      Service Popularity &amp; Verified Revenue
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => handleCsvExport('services')}
+                      className="studio-btn-outline px-3 py-1.5 text-xs"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Services CSV
+                    </button>
+                  </div>
                   <div className="overflow-x-auto">
                     <table className="min-w-full divide-y divide-slate-200 text-sm">
                       <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
                         <tr>
-                          <th className="px-5 py-3">Photographer</th>
-                          <th className="px-5 py-3">Specialization</th>
-                          <th className="px-5 py-3">Assigned</th>
+                          <th className="px-5 py-3">Service</th>
+                          <th className="px-5 py-3">Bookings</th>
                           <th className="px-5 py-3">Completed</th>
-                          <th className="px-5 py-3">Active</th>
-                          <th className="px-5 py-3">With Revisions</th>
-                          <th className="px-5 py-3">Completion Rate</th>
+                          <th className="px-5 py-3">Verified Revenue</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 bg-white">
-                        {photographersReport.photographers.map((p) => (
-                          <tr key={p.photographerProfileId}>
+                        {servicesReport.services.map((s) => (
+                          <tr key={s.serviceId}>
                             <td className="px-5 py-3 font-semibold text-studio-navy">
-                              {p.fullName}
+                              {s.serviceName}
                             </td>
-                            <td className="px-5 py-3 text-xs text-slate-500">
-                              {p.specialization ?? '—'}
+                            <td className="px-5 py-3">{s.totalBookings}</td>
+                            <td className="px-5 py-3 text-emerald-700 font-semibold">
+                              {s.completedBookings}
                             </td>
-                            <td className="px-5 py-3 font-medium">{p.assignedJobs}</td>
+                            <td className="px-5 py-3 font-semibold">
+                              {formatCurrency(currency, s.revenueDecimal)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* CUSTOMER HISTORY REPORT TAB */}
+            {tab === 'customer-history' && customerHistoryReport && (
+              <div className="space-y-6">
+                <section className="grid gap-4 sm:grid-cols-3">
+                  <StatCard
+                    title="Total Customers"
+                    value={customerHistoryReport.summary.totalCustomers}
+                    icon={Users}
+                    accent="navy"
+                  />
+                  <StatCard
+                    title="Repeat Customers"
+                    value={customerHistoryReport.summary.repeatCustomersCount}
+                    icon={TrendingUp}
+                    accent="gold"
+                  />
+                  <StatCard
+                    title="Lifetime Paid Revenue"
+                    value={formatCurrency(currency, customerHistoryReport.summary.totalLifetimeSpend)}
+                    icon={Wallet}
+                    accent="emerald"
+                  />
+                </section>
+
+                <div className="studio-card overflow-hidden">
+                  <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+                    <h2 className="font-serif text-lg font-bold text-studio-navy">
+                      Customer Booking &amp; Payment History
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => handleCsvExport('customer-history')}
+                      className="studio-btn-outline px-3 py-1.5 text-xs"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Customer History CSV
+                    </button>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-slate-200 text-sm">
+                      <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                        <tr>
+                          <th className="px-5 py-3">Customer</th>
+                          <th className="px-5 py-3">Telegram</th>
+                          <th className="px-5 py-3">Bookings</th>
+                          <th className="px-5 py-3">Total Paid</th>
+                          <th className="px-5 py-3">Balance Due</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 bg-white">
+                        {customerHistoryReport.customers.map((c) => (
+                          <tr key={c.customerId}>
+                            <td className="px-5 py-3">
+                              <p className="font-semibold text-studio-navy">{c.fullName}</p>
+                              <p className="text-xs text-slate-500">{c.phone || c.email || '—'}</p>
+                            </td>
+                            <td className="px-5 py-3">
+                              <TelegramContactBadge
+                                compact
+                                username={c.telegramUsername}
+                                telegramLink={c.telegramLink}
+                              />
+                            </td>
+                            <td className="px-5 py-3">
+                              {c.totalBookings} ({c.completedBookings} done)
+                            </td>
                             <td className="px-5 py-3 font-semibold text-emerald-700">
-                              {p.completedJobs}
+                              {formatCurrency(currency, c.totalPaidDecimal)}
                             </td>
-                            <td className="px-5 py-3">{p.activeJobs}</td>
-                            <td className="px-5 py-3 text-amber-700">
-                              {p.jobsRequiringRevisions}
-                            </td>
-                            <td className="px-5 py-3 font-bold text-studio-navy">
-                              {p.completionRate}%
+                            <td className="px-5 py-3 font-semibold text-amber-700">
+                              {formatCurrency(currency, c.outstandingBalanceDecimal)}
                             </td>
                           </tr>
                         ))}

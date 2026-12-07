@@ -47,6 +47,13 @@ billingPaymentRouter.post(
   billingController.submitPaymentClaim
 );
 
+billingPaymentRouter.get(
+  '/payments',
+  requireRole(UserRole.CUSTOMER),
+  validate({ query: listAdminPaymentsQuerySchema }),
+  billingController.listMyPayments
+);
+
 billingPaymentRouter.post(
   '/payments/:id/receipt',
   requireRole(UserRole.CUSTOMER),

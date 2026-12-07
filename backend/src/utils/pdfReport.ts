@@ -166,3 +166,146 @@ export function buildSummaryPdfBuffer(input: {
 
   return Buffer.concat(chunks);
 }
+
+export interface BookingDocumentPdfInput {
+  documentType: 'BOOKING STATEMENT' | 'QUOTATION' | 'INVOICE';
+  documentNumber: string;
+  documentDateIso: string;
+  documentStatus: string;
+  studio: {
+    name: string;
+    phone?: string | null;
+    email?: string | null;
+    address?: string | null;
+  };
+  customer: {
+    fullName: string;
+    phone?: string | null;
+    telegramUsername?: string | null;
+  };
+  booking: {
+    bookingNumber: string;
+    serviceName: string;
+    packageName?: string | null;
+    appointmentDate: string;
+    appointmentTime?: string | null;
+    location?: string | null;
+  };
+  financials: {
+    currencyCode: string;
+    agreedAmount: string;
+    depositRequired: string;
+    paidAmount: string;
+    remainingBalance: string;
+    subtotal?: string;
+    discountAmount?: string;
+    taxAmount?: string;
+  };
+  lineItems?: Array<{
+    description: string;
+    quantity: string;
+    unitPrice: string;
+    lineTotal: string;
+  }>;
+  terms?: string | null;
+  notes?: string | null;
+}
+
+export function buildBookingDocumentPdfBuffer(input: BookingDocumentPdfInput): Buffer {
+  const studioContactParts = [
+    input.studio.phone ? `Phone: ${input.studio.phone}` : null,
+    input.studio.email ? `Email: ${input.studio.email}` : null,
+    input.studio.address ? `Address: ${input.studio.address}` : null,
+  ].filter((part): part is string => Boolean(part));
+
+  const sections: PdfReportSection[] = [
+    {
+      heading: 'Studio Contact',
+      lines: studioContactParts.length > 0 ? studioContactParts : [input.studio.name],
+    },
+    {
+      heading: 'Document Details',
+      lines: [
+        `Document Type: ${input.documentType}`,
+        `Document Number: ${input.documentNumber}`,
+        `Document Date: ${input.documentDateIso.slice(0, 10)}`,
+        `Status: ${input.documentStatus}`,
+      ],
+    },
+    {
+      heading: 'Customer Details',
+      lines: [
+        `Full Name: ${input.customer.fullName}`,
+        `Phone Number: ${input.customer.phone || 'Not provided'}`,
+        ...(input.customer.telegramUsername
+          ? [
+              `Telegram: @${input.customer.telegramUsername} (https://t.me/${input.customer.telegramUsername})`,
+            ]
+          : []),
+      ],
+    },
+    {
+      heading: 'Booking & Appointment Details',
+      lines: [
+        `Booking Number: ${input.booking.bookingNumber}`,
+        `Service / Package: ${input.booking.serviceName}${
+          input.booking.packageName ? ` - ${input.booking.packageName}` : ' (Custom Request)'
+        }`,
+        `Appointment Date: ${input.booking.appointmentDate}`,
+        `Appointment Time: ${input.booking.appointmentTime || 'Flexible / To be confirmed'}`,
+        ...(input.booking.location ? [`Location: ${input.booking.location}`] : []),
+      ],
+    },
+  ];
+
+  if (input.lineItems && input.lineItems.length > 0) {
+    sections.push({
+      heading: 'Itemized Services',
+      lines: input.lineItems.map(
+        (item) =>
+          `${item.description} x ${item.quantity} @ ${input.financials.currencyCode} ${item.unitPrice} = ${input.financials.currencyCode} ${item.lineTotal}`
+      ),
+    });
+  }
+
+  sections.push({
+    heading: 'Financial Summary',
+    lines: [
+      ...(input.financials.subtotal !== undefined
+        ? [`Subtotal: ${input.financials.currencyCode} ${input.financials.subtotal}`]
+        : []),
+      ...(input.financials.discountAmount && Number(input.financials.discountAmount) > 0
+        ? [`Discount: -${input.financials.currencyCode} ${input.financials.discountAmount}`]
+        : []),
+      ...(input.financials.taxAmount && Number(input.financials.taxAmount) > 0
+        ? [`Tax: ${input.financials.currencyCode} ${input.financials.taxAmount}`]
+        : []),
+      `Agreed Amount: ${input.financials.currencyCode} ${input.financials.agreedAmount}`,
+      `Deposit Requirement: ${input.financials.currencyCode} ${input.financials.depositRequired}`,
+      `Paid Amount: ${input.financials.currencyCode} ${input.financials.paidAmount}`,
+      `Remaining Balance: ${input.financials.currencyCode} ${input.financials.remainingBalance}`,
+    ],
+  });
+
+  if (input.terms) {
+    sections.push({
+      heading: 'Terms & Conditions',
+      lines: input.terms.split(/\r?\n/).filter(Boolean),
+    });
+  }
+
+  if (input.notes) {
+    sections.push({
+      heading: 'Notes',
+      lines: input.notes.split(/\r?\n/).filter(Boolean),
+    });
+  }
+
+  return buildSummaryPdfBuffer({
+    studioName: input.studio.name,
+    title: `${input.documentType} - ${input.documentNumber}`,
+    subtitle: `Booking ${input.booking.bookingNumber} · ${input.customer.fullName}`,
+    generatedAtIso: input.documentDateIso,
+    sections,
+  });
+}

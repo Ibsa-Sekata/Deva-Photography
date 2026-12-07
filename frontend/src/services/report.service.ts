@@ -2,12 +2,14 @@ import api from './api';
 import type {
   ApiResponse,
   BookingsReportData,
+  CustomerHistoryReportData,
   CustomersReportData,
+  DeliveriesReportData,
   ExpensesReportData,
   FinancialReportData,
   OverviewReportData,
-  PhotographersReportData,
   ReportDatePreset,
+  ServicesPopularityReportData,
 } from '../types';
 
 export interface ReportFilterParams {
@@ -64,11 +66,30 @@ export async function fetchExpensesReport(
   return res.data.data!;
 }
 
-export async function fetchPhotographersReport(
+export async function fetchDeliveriesReport(
   params: ReportFilterParams
-): Promise<PhotographersReportData> {
-  const res = await api.get<ApiResponse<PhotographersReportData>>(
-    '/admin/reports/photographers',
+): Promise<DeliveriesReportData> {
+  const res = await api.get<ApiResponse<DeliveriesReportData>>('/admin/reports/deliveries', {
+    params: buildFilterQuery(params),
+  });
+  return res.data.data!;
+}
+
+export async function fetchServicesPopularityReport(
+  params: ReportFilterParams
+): Promise<ServicesPopularityReportData> {
+  const res = await api.get<ApiResponse<ServicesPopularityReportData>>(
+    '/admin/reports/services',
+    { params: buildFilterQuery(params) }
+  );
+  return res.data.data!;
+}
+
+export async function fetchCustomerHistoryReport(
+  params: ReportFilterParams
+): Promise<CustomerHistoryReportData> {
+  const res = await api.get<ApiResponse<CustomerHistoryReportData>>(
+    '/admin/reports/customer-history',
     { params: buildFilterQuery(params) }
   );
   return res.data.data!;
@@ -98,7 +119,13 @@ function triggerBrowserDownload(blob: Blob, filename: string) {
 }
 
 export async function downloadReportCsv(
-  section: 'financial' | 'bookings' | 'expenses' | 'photographers',
+  section:
+    | 'financial'
+    | 'bookings'
+    | 'expenses'
+    | 'deliveries'
+    | 'services'
+    | 'customer-history',
   params: ReportFilterParams
 ): Promise<void> {
   const res = await api.get<Blob>('/admin/reports/export/csv', {

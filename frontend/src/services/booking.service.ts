@@ -4,7 +4,10 @@ import type {
   BookingSummary,
   Contract,
   PaginatedResult,
+  PublicAvailabilityData,
   Quotation,
+  StudioBlockedDate,
+  StudioSettings,
 } from '../types';
 
 export async function createCustomerBooking(payload: {
@@ -55,6 +58,10 @@ export async function cancelMyBooking(id: string, reason?: string): Promise<Book
 export async function fetchAdminBookings(params?: {
   status?: string;
   bookingType?: string;
+  search?: string;
+  date?: string;
+  fromDate?: string;
+  toDate?: string;
   page?: number;
   pageSize?: number;
 }): Promise<PaginatedResult<BookingSummary>> {
@@ -63,6 +70,124 @@ export async function fetchAdminBookings(params?: {
     { params }
   );
   return res.data.data!;
+}
+
+export async function proposeAdminBookingDate(
+  id: string,
+  payload: {
+    proposedDate: string;
+    proposedStartTime?: string | null;
+    durationMinutes?: number;
+    proposalNotes?: string | null;
+  }
+): Promise<BookingSummary> {
+  const res = await api.post<ApiResponse<{ booking: BookingSummary }>>(
+    `/admin/bookings/${id}/propose-date`,
+    payload
+  );
+  return res.data.data!.booking;
+}
+
+export async function respondToBookingProposal(
+  id: string,
+  payload: { decision: 'ACCEPT' | 'DECLINE'; notes?: string }
+): Promise<BookingSummary> {
+  const res = await api.post<ApiResponse<{ booking: BookingSummary }>>(
+    `/bookings/${id}/proposal/respond`,
+    payload
+  );
+  return res.data.data!.booking;
+}
+
+export async function rescheduleAdminBooking(
+  id: string,
+  payload: {
+    requestedDate: string;
+    requestedStartTime?: string | null;
+    durationMinutes?: number;
+    notes?: string | null;
+  }
+): Promise<BookingSummary> {
+  const res = await api.patch<ApiResponse<{ booking: BookingSummary }>>(
+    `/admin/bookings/${id}/reschedule`,
+    payload
+  );
+  return res.data.data!.booking;
+}
+
+export async function updateAdminBookingNotes(
+  id: string,
+  internalNotes: string | null
+): Promise<BookingSummary> {
+  const res = await api.patch<ApiResponse<{ booking: BookingSummary }>>(
+    `/admin/bookings/${id}/notes`,
+    { internalNotes }
+  );
+  return res.data.data!.booking;
+}
+
+export async function fetchPublicAvailability(params?: {
+  fromDate?: string;
+  toDate?: string;
+}): Promise<PublicAvailabilityData> {
+  const res = await api.get<ApiResponse<PublicAvailabilityData>>('/public/availability', {
+    params,
+  });
+  return res.data.data!;
+}
+
+export async function fetchAdminAppointments(params?: {
+  fromDate?: string;
+  toDate?: string;
+}): Promise<{
+  settings: Pick<
+    StudioSettings,
+    | 'workingDays'
+    | 'workStartTime'
+    | 'workEndTime'
+    | 'defaultAppointmentDurationMinutes'
+    | 'maxConcurrentBookings'
+  >;
+  blockedDates: StudioBlockedDate[];
+  appointments: BookingSummary[];
+}> {
+  const res = await api.get<
+    ApiResponse<{
+      settings: Pick<
+        StudioSettings,
+        | 'workingDays'
+        | 'workStartTime'
+        | 'workEndTime'
+        | 'defaultAppointmentDurationMinutes'
+        | 'maxConcurrentBookings'
+      >;
+      blockedDates: StudioBlockedDate[];
+      appointments: BookingSummary[];
+    }>
+  >('/admin/appointments', { params });
+  return res.data.data!;
+}
+
+export async function fetchAdminBlockedDates(): Promise<StudioBlockedDate[]> {
+  const res = await api.get<ApiResponse<{ blockedDates: StudioBlockedDate[] }>>(
+    '/admin/availability/blocked-dates'
+  );
+  return res.data.data?.blockedDates ?? [];
+}
+
+export async function addAdminBlockedDate(payload: {
+  blockedDate: string;
+  reason?: string | null;
+}): Promise<StudioBlockedDate> {
+  const res = await api.post<ApiResponse<{ blockedDate: StudioBlockedDate }>>(
+    '/admin/availability/blocked-dates',
+    payload
+  );
+  return res.data.data!.blockedDate;
+}
+
+export async function removeAdminBlockedDate(id: string): Promise<void> {
+  await api.delete(`/admin/availability/blocked-dates/${id}`);
 }
 
 export async function fetchAdminBookingDetail(id: string): Promise<BookingSummary> {

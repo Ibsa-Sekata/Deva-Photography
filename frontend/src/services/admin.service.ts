@@ -13,7 +13,7 @@ import type {
 // ── Users & Staff ─────────────────────────────────────────────────────────────
 
 export async function fetchAdminUsers(params?: {
-  role?: UserRole;
+  role?: UserRole | '';
   isActive?: boolean;
   search?: string;
   page?: number;
@@ -25,15 +25,14 @@ export async function fetchAdminUsers(params?: {
 
 export async function createAdminUser(payload: {
   fullName: string;
-  email: string;
+  email?: string | null;
   phone?: string | null;
+  telegramUsername?: string | null;
   password: string;
   role: UserRole;
   mustChangePassword?: boolean;
   address?: string | null;
   preferredContactMethod?: string | null;
-  specialization?: string | null;
-  bio?: string | null;
 }): Promise<User> {
   const res = await api.post<ApiResponse<{ user: User }>>('/admin/users', payload);
   return res.data.data!.user;
@@ -162,10 +161,18 @@ export async function fetchStudioSettings(): Promise<StudioSettings> {
 export async function updateStudioSettings(
   payload: Partial<{
     studioName: string;
+    studioPhone: string | null;
+    studioEmail: string | null;
+    studioAddress: string | null;
     depositPercentage: number;
     currencyCode: string;
     maxReceiptSizeMb: number;
     acceptedReceiptFormats: string[];
+    workingDays: number[];
+    workStartTime: string;
+    workEndTime: string;
+    defaultAppointmentDurationMinutes: number;
+    maxConcurrentBookings: number;
     includedRevisionRounds: number;
     paymentReviewTargetHours: number;
   }>

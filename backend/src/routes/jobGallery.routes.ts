@@ -16,14 +16,19 @@ import {
   photoIdParamSchema,
 } from '../validators/common.validator';
 import {
+  adminReviewPhotoSchema,
   assignPhotographerSchema,
   createJobSchema,
   createRevisionRequestSchema,
+  deliverGallerySchema,
   photoSelectionSchema,
+  photoVersionParamSchema,
   publishGallerySchema,
   selectionDeleteParamsSchema,
   updateJobProgressSchema,
+  updatePhotoStageSchema,
   updateRevisionStatusSchema,
+  uploadEditedVersionBodySchema,
   uploadPhotoBodySchema,
 } from '../validators/jobGallery.validator';
 
@@ -52,7 +57,7 @@ jobGalleryRouter.patch(
   jgController.updateJobProgress
 );
 
-// Job photo upload & listing (assigned PHOTOGRAPHER or ADMIN)
+// Job photo upload (single & multi-file batch) & listing (assigned PHOTOGRAPHER or ADMIN)
 jobGalleryRouter.post(
   '/jobs/:jobId/photos',
   requireRole(UserRole.PHOTOGRAPHER, UserRole.ADMIN),
@@ -63,11 +68,53 @@ jobGalleryRouter.post(
   jgController.uploadJobPhoto
 );
 
+jobGalleryRouter.post(
+  '/jobs/:jobId/photos/batch',
+  requireRole(UserRole.PHOTOGRAPHER, UserRole.ADMIN),
+  mediaUploadRateLimiter,
+  validate({ params: jobIdParamSchema }),
+  photoUploadMiddleware.array('photos', 30),
+  validate({ body: uploadPhotoBodySchema }),
+  jgController.uploadJobPhotosBatch
+);
+
 jobGalleryRouter.get(
   '/jobs/:jobId/photos',
   requireRole(UserRole.PHOTOGRAPHER, UserRole.ADMIN),
   validate({ params: jobIdParamSchema }),
   jgController.listJobPhotos
+);
+
+// Editing, stage progression & version history (assigned PHOTOGRAPHER or ADMIN)
+jobGalleryRouter.post(
+  '/photos/:photoId/versions',
+  requireRole(UserRole.PHOTOGRAPHER, UserRole.ADMIN),
+  mediaUploadRateLimiter,
+  validate({ params: photoIdParamSchema }),
+  photoUploadMiddleware.single('photo'),
+  validate({ body: uploadEditedVersionBodySchema }),
+  jgController.uploadEditedPhotoVersion
+);
+
+jobGalleryRouter.get(
+  '/photos/:photoId/versions',
+  requireRole(UserRole.PHOTOGRAPHER, UserRole.ADMIN),
+  validate({ params: photoIdParamSchema }),
+  jgController.listPhotoVersions
+);
+
+jobGalleryRouter.get(
+  '/photos/:photoId/versions/:versionId/download',
+  requireRole(UserRole.PHOTOGRAPHER, UserRole.ADMIN),
+  validate({ params: photoVersionParamSchema }),
+  jgController.downloadPhotoVersion
+);
+
+jobGalleryRouter.patch(
+  '/photos/:photoId/stage',
+  requireRole(UserRole.PHOTOGRAPHER, UserRole.ADMIN),
+  validate({ params: photoIdParamSchema, body: updatePhotoStageSchema }),
+  jgController.updatePhotoStage
 );
 
 // Revision handling (assigned PHOTOGRAPHER or ADMIN)
@@ -78,7 +125,7 @@ jobGalleryRouter.patch(
   jgController.updateRevisionStatus
 );
 
-// Customer gallery, selection, revision & protected photo download
+// Customer gallery, selection, revision & protected photo preview/download/ZIP
 jobGalleryRouter.get(
   '/galleries',
   requireRole(UserRole.CUSTOMER),
@@ -90,6 +137,20 @@ jobGalleryRouter.get(
   requireRole(UserRole.CUSTOMER),
   validate({ params: idParamSchema }),
   jgController.getMyGallery
+);
+
+jobGalleryRouter.post(
+  '/galleries/:id/selections/submit',
+  requireRole(UserRole.CUSTOMER),
+  validate({ params: idParamSchema }),
+  jgController.submitSelections
+);
+
+jobGalleryRouter.get(
+  '/galleries/:id/download-zip',
+  requireRole(UserRole.CUSTOMER, UserRole.ADMIN),
+  validate({ params: idParamSchema }),
+  jgController.downloadGalleryZip
 );
 
 jobGalleryRouter.post(
@@ -111,6 +172,13 @@ jobGalleryRouter.post(
   requireRole(UserRole.CUSTOMER),
   validate({ params: photoIdParamSchema, body: createRevisionRequestSchema }),
   jgController.createRevision
+);
+
+jobGalleryRouter.get(
+  '/photos/:photoId/preview',
+  requireRole(UserRole.CUSTOMER, UserRole.PHOTOGRAPHER, UserRole.ADMIN),
+  validate({ params: photoIdParamSchema }),
+  jgController.previewPhoto
 );
 
 jobGalleryRouter.get(
@@ -149,7 +217,19 @@ adminJobGalleryRouter.post(
 );
 
 adminJobGalleryRouter.patch(
+  '/photos/:photoId/review',
+  validate({ params: photoIdParamSchema, body: adminReviewPhotoSchema }),
+  jgController.reviewPhotoByAdmin
+);
+
+adminJobGalleryRouter.patch(
   '/jobs/:jobId/gallery/publish',
   validate({ params: jobIdParamSchema, body: publishGallerySchema }),
   jgController.publishGallery
+);
+
+adminJobGalleryRouter.patch(
+  '/jobs/:jobId/gallery/deliver',
+  validate({ params: jobIdParamSchema, body: deliverGallerySchema }),
+  jgController.deliverGallery
 );

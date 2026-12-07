@@ -7,9 +7,8 @@ import {
   EyeOff,
   Loader2,
   Lock,
-  Mail,
-  MapPin,
   Phone,
+  Send,
   User,
   UserPlus,
 } from 'lucide-react';
@@ -20,31 +19,25 @@ import { useAuth } from '../../context/AuthContext';
 import { getApiErrorMessage } from '../../services/api';
 import { validateWithZod } from '../../utils/formValidation';
 
-const registerFormSchema = z
-  .object({
-    fullName: z.string().trim().min(2, 'Full name must be at least 2 characters.').max(150),
-    email: z.string().trim().email('Please enter a valid email address.').max(190),
-    phone: z
-      .string()
-      .trim()
-      .refine((v) => v === '' || (v.length >= 7 && v.length <= 30), {
-        message: 'Phone number must be between 7 and 30 characters.',
-      })
-      .optional(),
-    address: z.string().trim().max(255).optional(),
-    preferredContactMethod: z.enum(['EMAIL', 'PHONE', 'WHATSAPP', '']).optional(),
-    password: z
-      .string()
-      .min(8, 'Password must be at least 8 characters.')
-      .regex(/[A-Z]/, 'Include at least one uppercase letter.')
-      .regex(/[a-z]/, 'Include at least one lowercase letter.')
-      .regex(/[0-9]/, 'Include at least one digit.'),
-    confirmPassword: z.string().min(1, 'Please confirm your password.'),
-  })
-  .refine((data) => data.password === data.confirmPassword, {
-    path: ['confirmPassword'],
-    message: 'Passwords do not match.',
-  });
+const registerFormSchema = z.object({
+  fullName: z.string().trim().min(2, 'Full name must be at least 2 characters.').max(150),
+  phone: z
+    .string()
+    .trim()
+    .min(7, 'Phone number must be at least 7 digits.')
+    .max(30, 'Phone number is too long.'),
+  telegramUsername: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/^@+/, '').toLowerCase())
+    .refine((v) => /^[a-z0-9_]{5,32}$/.test(v), {
+      message: 'Telegram username must be 5–32 characters (letters, numbers, underscores).',
+    }),
+  password: z
+    .string()
+    .min(6, 'Password must be at least 6 characters.')
+    .max(128, 'Password is too long.'),
+});
 
 type RegisterFormValues = z.infer<typeof registerFormSchema>;
 
@@ -76,37 +69,27 @@ export default function RegisterPage() {
   } = useForm<RegisterFormValues>({
     defaultValues: {
       fullName: '',
-      email: '',
       phone: '',
-      address: '',
-      preferredContactMethod: 'EMAIL',
+      telegramUsername: '',
       password: '',
-      confirmPassword: '',
     },
   });
 
   const passwordVal = watch('password') || '';
-  const checks = [
-    { label: 'At least 8 characters', ok: passwordVal.length >= 8 },
-    { label: 'One uppercase letter', ok: /[A-Z]/.test(passwordVal) },
-    { label: 'One lowercase letter', ok: /[a-z]/.test(passwordVal) },
-    { label: 'One digit', ok: /[0-9]/.test(passwordVal) },
-  ];
+  const hasMinLength = passwordVal.length >= 6;
 
   const onSubmit = async (values: RegisterFormValues) => {
     if (!validateWithZod(registerFormSchema, values, setError)) {
       return;
     }
 
+    const cleanedTelegram = values.telegramUsername.trim().replace(/^@+/, '').toLowerCase();
+
     try {
       const user = await registerCustomer({
         fullName: values.fullName.trim(),
-        email: values.email.trim().toLowerCase(),
-        ...(values.phone?.trim() && { phone: values.phone.trim() }),
-        ...(values.address?.trim() && { address: values.address.trim() }),
-        ...(values.preferredContactMethod && {
-          preferredContactMethod: values.preferredContactMethod,
-        }),
+        phone: values.phone.trim(),
+        telegramUsername: cleanedTelegram,
         password: values.password,
       });
 
@@ -120,13 +103,13 @@ export default function RegisterPage() {
   return (
     <AuthLayout
       title="Create Your Account"
-      subtitle="Join Deva Photography and start capturing beautiful memories."
+      subtitle="Join Deva Photography — quick 4-field sign up to book & receive photos on Telegram."
       activeTab="register"
-      cardWidth="lg"
+      cardWidth="md"
       redirectSuffix={redirectSuffix}
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-        {/* Full Name */}
+        {/* 1. Full Name */}
         <div>
           <label
             htmlFor="fullName"
@@ -153,118 +136,66 @@ export default function RegisterPage() {
           )}
         </div>
 
-        {/* Email & Phone */}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label
-              htmlFor="email"
-              className="block text-xs font-semibold uppercase tracking-[0.12em] text-white/90"
-            >
-              Email Address *
-            </label>
-            <div className="relative mt-1.5">
-              <Mail
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/70"
-                aria-hidden="true"
-              />
-              <input
-                id="email"
-                type="email"
-                autoComplete="email"
-                placeholder="Enter your email address"
-                className="auth-input pl-10"
-                {...register('email')}
-              />
-            </div>
-            {errors.email && (
-              <p className="mt-1 text-xs font-medium text-rose-200">{errors.email.message}</p>
-            )}
+        {/* 2. Phone Number */}
+        <div>
+          <label
+            htmlFor="phone"
+            className="block text-xs font-semibold uppercase tracking-[0.12em] text-white/90"
+          >
+            Phone Number *
+          </label>
+          <div className="relative mt-1.5">
+            <Phone
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/70"
+              aria-hidden="true"
+            />
+            <input
+              id="phone"
+              type="tel"
+              autoComplete="tel"
+              placeholder="+251 9XX XXX XXX"
+              className="auth-input pl-10"
+              {...register('phone')}
+            />
           </div>
-
-          <div>
-            <label
-              htmlFor="phone"
-              className="block text-xs font-semibold uppercase tracking-[0.12em] text-white/90"
-            >
-              Phone Number
-            </label>
-            <div className="relative mt-1.5">
-              <Phone
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/70"
-                aria-hidden="true"
-              />
-              <input
-                id="phone"
-                type="tel"
-                autoComplete="tel"
-                placeholder="+251 9XX XXX XXX"
-                className="auth-input pl-10"
-                {...register('phone')}
-              />
-            </div>
-            {errors.phone && (
-              <p className="mt-1 text-xs font-medium text-rose-200">{errors.phone.message}</p>
-            )}
-          </div>
+          {errors.phone && (
+            <p className="mt-1 text-xs font-medium text-rose-200">{errors.phone.message}</p>
+          )}
         </div>
 
-        {/* Address & Preferred Contact */}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label
-              htmlFor="address"
-              className="block text-xs font-semibold uppercase tracking-[0.12em] text-white/90"
-            >
-              Address
-            </label>
-            <div className="relative mt-1.5">
-              <MapPin
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/70"
-                aria-hidden="true"
-              />
-              <input
-                id="address"
-                type="text"
-                autoComplete="street-address"
-                placeholder="City / Sub-city"
-                className="auth-input pl-10"
-                {...register('address')}
-              />
-            </div>
+        {/* 3. Telegram Username */}
+        <div>
+          <label
+            htmlFor="telegramUsername"
+            className="block text-xs font-semibold uppercase tracking-[0.12em] text-white/90"
+          >
+            Telegram Username *
+          </label>
+          <div className="relative mt-1.5">
+            <Send
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/70"
+              aria-hidden="true"
+            />
+            <input
+              id="telegramUsername"
+              type="text"
+              autoComplete="username"
+              placeholder="@username or username"
+              className="auth-input pl-10"
+              {...register('telegramUsername')}
+            />
           </div>
-
-          <div>
-            <label
-              htmlFor="preferredContactMethod"
-              className="block text-xs font-semibold uppercase tracking-[0.12em] text-white/90"
-            >
-              Preferred Contact
-            </label>
-            <div className="relative mt-1.5">
-              <Mail
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/70"
-                aria-hidden="true"
-              />
-              <select
-                id="preferredContactMethod"
-                className="auth-input pl-10"
-                {...register('preferredContactMethod')}
-              >
-                <option value="EMAIL" className="bg-[#221D18] text-white">
-                  Email
-                </option>
-                <option value="PHONE" className="bg-[#221D18] text-white">
-                  Phone
-                </option>
-                <option value="WHATSAPP" className="bg-[#221D18] text-white">
-                  WhatsApp
-                </option>
-              </select>
-            </div>
-          </div>
+          <p className="mt-1 text-[11px] text-white/70">
+            Used by our studio team to send your completed photos directly on Telegram.
+          </p>
+          {errors.telegramUsername && (
+            <p className="mt-1 text-xs font-medium text-rose-200">
+              {errors.telegramUsername.message}
+            </p>
+          )}
         </div>
 
-        {/* Password & Requirements Checklist */}
+        {/* 4. Password */}
         <div>
           <label
             htmlFor="password"
@@ -281,7 +212,7 @@ export default function RegisterPage() {
               id="password"
               type={showPassword ? 'text' : 'password'}
               autoComplete="new-password"
-              placeholder="Create a password"
+              placeholder="At least 6 characters"
               className="auth-input pl-10 pr-11"
               {...register('password')}
             />
@@ -289,7 +220,7 @@ export default function RegisterPage() {
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-[12px] text-white/75 transition hover:text-[#F4DCAA] focus:outline-none focus-visible:text-[#F4DCAA]"
-              aria-label={showPassword ? 'Hide passwords' : 'Show passwords'}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
@@ -298,59 +229,19 @@ export default function RegisterPage() {
             <p className="mt-1 text-xs font-medium text-rose-200">{errors.password.message}</p>
           )}
 
-          <div className="mt-2.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-            {checks.map((c) => (
-              <span
-                key={c.label}
-                className={`inline-flex items-center gap-1.5 text-[11px] font-medium transition-colors ${
-                  c.ok ? 'text-[#F4DCAA]' : 'text-white/70'
-                }`}
-              >
-                <Check className={`h-3.5 w-3.5 shrink-0 ${c.ok ? 'text-[#F4DCAA]' : 'text-white/50'}`} />
-                {c.label}
-              </span>
-            ))}
+          <div className="mt-2 inline-flex items-center gap-1.5 text-[11px]">
+            <Check
+              className={`h-3.5 w-3.5 shrink-0 ${
+                hasMinLength ? 'text-emerald-300' : 'text-white/40'
+              }`}
+            />
+            <span className={hasMinLength ? 'text-emerald-200' : 'text-white/75'}>
+              Minimum 6 characters
+            </span>
           </div>
         </div>
 
-        {/* Confirm Password */}
-        <div>
-          <label
-            htmlFor="confirmPassword"
-            className="block text-xs font-semibold uppercase tracking-[0.12em] text-white/90"
-          >
-            Confirm Password *
-          </label>
-          <div className="relative mt-1.5">
-            <Lock
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/70"
-              aria-hidden="true"
-            />
-            <input
-              id="confirmPassword"
-              type={showPassword ? 'text' : 'password'}
-              autoComplete="new-password"
-              placeholder="Confirm your password"
-              className="auth-input pl-10 pr-11"
-              {...register('confirmPassword')}
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
-              className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-[12px] text-white/75 transition hover:text-[#F4DCAA] focus:outline-none focus-visible:text-[#F4DCAA]"
-              aria-label={showPassword ? 'Hide passwords' : 'Show passwords'}
-            >
-              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
-          </div>
-          {errors.confirmPassword && (
-            <p className="mt-1 text-xs font-medium text-rose-200">
-              {errors.confirmPassword.message}
-            </p>
-          )}
-        </div>
-
-        <button type="submit" disabled={isSubmitting} className="auth-btn-gold mt-2 w-full">
+        <button type="submit" disabled={isSubmitting} className="auth-btn-gold w-full">
           {isSubmitting ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -359,27 +250,21 @@ export default function RegisterPage() {
           ) : (
             <>
               <UserPlus className="h-4 w-4" />
-              Create Account
+              Create Customer Account
             </>
           )}
         </button>
+
+        <p className="pt-1 text-center text-xs text-white/80">
+          Already registered?{' '}
+          <Link
+            to={`/login${redirectSuffix}`}
+            className="font-semibold text-[#F4DCAA] underline-offset-4 transition hover:text-white hover:underline"
+          >
+            Sign in with Phone
+          </Link>
+        </p>
       </form>
-
-      <div className="my-5 flex items-center gap-3 text-xs text-white/65">
-        <span className="h-px flex-1 bg-white/25" />
-        <span>or</span>
-        <span className="h-px flex-1 bg-white/25" />
-      </div>
-
-      <p className="text-center text-xs text-white/80">
-        Already have an account?{' '}
-        <Link
-          to={`/login${redirectSuffix}`}
-          className="font-semibold text-[#F4DCAA] underline-offset-4 transition hover:text-white hover:underline"
-        >
-          Sign in here
-        </Link>
-      </p>
     </AuthLayout>
   );
 }

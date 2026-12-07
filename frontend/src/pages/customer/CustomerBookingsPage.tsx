@@ -5,6 +5,7 @@ import {
   ArrowRight,
   CalendarDays,
   CheckCircle2,
+  Download,
   Eye,
   FileCheck2,
   FileText,
@@ -21,10 +22,12 @@ import PageHeader from '../../components/common/PageHeader';
 import StatusBadge from '../../components/common/StatusBadge';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { clearApiReadCache, getApiErrorMessage } from '../../services/api';
+import { downloadDocumentPdf } from '../../services/billing.service';
 import {
   cancelMyBooking,
   fetchMyBookingDetail,
   fetchMyBookings,
+  respondToBookingProposal,
   respondToContract,
   respondToQuotation,
   submitMyBooking,
@@ -204,6 +207,25 @@ export default function CustomerBookingsPage() {
       } else {
         toast.success('Contract declined.');
       }
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    } finally {
+      setActing(false);
+    }
+  };
+
+  const handleProposalResponse = async (bookingId: string, decision: 'ACCEPT' | 'DECLINE') => {
+    setActing(true);
+    try {
+      await respondToBookingProposal(bookingId, { decision });
+      clearApiReadCache();
+      await openDetail(bookingId);
+      await loadBookings();
+      toast.success(
+        decision === 'ACCEPT'
+          ? 'Proposed studio date accepted!'
+          : 'Proposed date declined; studio will follow up.'
+      );
     } catch (err) {
       toast.error(getApiErrorMessage(err));
     } finally {
@@ -484,6 +506,42 @@ export default function CustomerBookingsPage() {
               </button>
             )}
 
+            {selected.proposedDate && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-2.5 text-xs">
+                <p className="font-bold text-amber-900">
+                  Alternative Appointment Date Proposed by Studio
+                </p>
+                <p className="text-amber-800">
+                  New proposed schedule:{' '}
+                  <strong>{new Date(selected.proposedDate).toLocaleDateString()}</strong>
+                  {selected.proposedStartTime
+                    ? ` at ${new Date(selected.proposedStartTime).toISOString().slice(11, 16)}`
+                    : ''}
+                </p>
+                {selected.proposalNotes && (
+                  <p className="text-amber-800 italic">Note: {selected.proposalNotes}</p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={acting}
+                    onClick={() => void handleProposalResponse(selected.id, 'ACCEPT')}
+                    className="studio-btn-gold text-xs"
+                  >
+                    Accept Proposed Date
+                  </button>
+                  <button
+                    type="button"
+                    disabled={acting}
+                    onClick={() => void handleProposalResponse(selected.id, 'DECLINE')}
+                    className="studio-btn-outline text-xs"
+                  >
+                    Decline Proposal
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Quotations */}
             {selected.quotations && selected.quotations.filter((q) => q.status !== 'DRAFT').length > 0 && (
               <div className="space-y-3">
@@ -524,7 +582,23 @@ export default function CustomerBookingsPage() {
                               {selected.service?.name ?? 'Custom Request'}
                             </p>
                           </div>
-                          <StatusBadge status={expired ? 'EXPIRED' : q.status} />
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void downloadDocumentPdf(
+                                  'quotation',
+                                  q.id,
+                                  `${q.quotationNumber}.pdf`
+                                )
+                              }
+                              className="studio-btn-outline px-2.5 py-1 text-[11px]"
+                            >
+                              <Download className="h-3 w-3" />
+                              PDF
+                            </button>
+                            <StatusBadge status={expired ? 'EXPIRED' : q.status} />
+                          </div>
                         </div>
 
                         <div className="flex flex-wrap gap-4 text-xs text-slate-500">
@@ -833,6 +907,61 @@ export default function CustomerBookingsPage() {
               </div>
             )}
 
+            {/* Issued Statements */}
+            {selected.statements && selected.statements.length > 0 && (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                  Booking Statements
+                </p>
+                {selected.statements.map((st) => (
+                  <div
+                    key={st.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 text-xs border border-slate-200"
+                  >
+                    <span>
+                      <strong>{st.statementNumber}</strong> · Total{' '}
+                      {formatAmount(st.agreedAmount, st.currencyCode)} · Due{' '}
+                      {formatAmount(st.remainingBalance, st.currencyCode)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void downloadDocumentPdf('statement', st.id, `${st.statementNumber}.pdf`)
+                      }
+                      className="inline-flex items-center gap-1 font-semibold text-brand-600 hover:underline"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Statement PDF
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* External Photo Delivery Status */}
+            {selected.externalDelivery && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/60 p-4 text-xs">
+                <div>
+                  <p className="font-bold text-studio-navy">External Photo Delivery</p>
+                  <p className="text-slate-600">
+                    Channel: {selected.externalDelivery.channel}
+                    {selected.externalDelivery.deliveredAt
+                      ? ` · Sent ${new Date(selected.externalDelivery.deliveredAt).toLocaleDateString()}`
+                      : ''}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <StatusBadge status={selected.externalDelivery.status} />
+                  <Link
+                    to="/customer/deliveries"
+                    className="font-semibold text-sky-700 hover:underline"
+                  >
+                    Manage Delivery →
+                  </Link>
+                </div>
+              </div>
+            )}
+
             {/* Issued Invoices */}
             {activeInvoices.length > 0 && (
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 space-y-3">
@@ -863,7 +992,23 @@ export default function CustomerBookingsPage() {
                           </span>
                         </p>
                       </div>
-                      <StatusBadge status={inv.status} />
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void downloadDocumentPdf(
+                              'invoice',
+                              inv.id,
+                              `${inv.invoiceNumber}.pdf`
+                            )
+                          }
+                          className="studio-btn-outline px-2.5 py-1 text-[11px]"
+                        >
+                          <Download className="h-3 w-3" />
+                          PDF
+                        </button>
+                        <StatusBadge status={inv.status} />
+                      </div>
                     </div>
                   ))}
                 </div>

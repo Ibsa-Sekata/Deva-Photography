@@ -3,6 +3,7 @@ import {
   BookingStatus,
   BookingType,
   ExpenseStatus,
+  ExternalDeliveryStatus,
   InvoiceStatus,
   JobStatus,
   PaymentStatus,
@@ -10,6 +11,7 @@ import {
 } from '@prisma/client';
 import { env } from '../config/env';
 import { prisma } from '../config/prisma';
+import { buildTelegramLink } from '../utils/contact';
 import { buildCsvDocument, buildSummaryPdfBuffer } from '../utils/pdfReport';
 import { serializeData } from '../utils/serializer';
 import {
@@ -828,14 +830,207 @@ export async function getCustomersReport(query: Partial<ReportFilterQuery>) {
   });
 }
 
+export async function getDeliveriesReport(query: Partial<ReportFilterQuery>) {
+  const range = resolveReportDateRange(query);
+  const where: Prisma.ExternalDeliveryWhereInput =
+    range.start && range.end
+      ? { updatedAt: { gte: range.start, lte: range.end } }
+      : {};
+
+  const items = await prisma.externalDelivery.findMany({
+    where,
+    include: {
+      booking: {
+        select: {
+          bookingNumber: true,
+          requestedDate: true,
+          status: true,
+          service: { select: { name: true } },
+        },
+      },
+      customer: {
+        select: {
+          id: true,
+          telegramUsername: true,
+          user: { select: { fullName: true, phone: true } },
+        },
+      },
+    },
+    orderBy: { updatedAt: 'desc' },
+  });
+
+  const byStatusMap = new Map<string, number>();
+  const byChannelMap = new Map<string, number>();
+  for (const item of items) {
+    byStatusMap.set(item.status, (byStatusMap.get(item.status) ?? 0) + 1);
+    byChannelMap.set(item.channel, (byChannelMap.get(item.channel) ?? 0) + 1);
+  }
+
+  return serializeData({
+    dateRange: range,
+    summary: {
+      totalDeliveries: items.length,
+      readyCount: byStatusMap.get(ExternalDeliveryStatus.READY) ?? 0,
+      sentCount: byStatusMap.get(ExternalDeliveryStatus.SENT) ?? 0,
+      confirmedCount: byStatusMap.get(ExternalDeliveryStatus.CUSTOMER_CONFIRMED) ?? 0,
+      failedCount: byStatusMap.get(ExternalDeliveryStatus.FAILED) ?? 0,
+      retryingCount: byStatusMap.get(ExternalDeliveryStatus.RETRYING) ?? 0,
+    },
+    byStatus: Array.from(byStatusMap.entries()).map(([status, count]) => ({ status, count })),
+    byChannel: Array.from(byChannelMap.entries()).map(([channel, count]) => ({ channel, count })),
+    items: items.slice(0, 50).map((d) => ({
+      ...d,
+      customer: {
+        ...d.customer,
+        telegramLink: buildTelegramLink(d.customer.telegramUsername),
+      },
+    })),
+  });
+}
+
+export async function getServicesPopularityReport(query: Partial<ReportFilterQuery>) {
+  const range = resolveReportDateRange(query);
+  const studio = await getStudioContext();
+  const where: Prisma.BookingWhereInput =
+    range.start && range.end
+      ? { createdAt: { gte: range.start, lte: range.end } }
+      : {};
+
+  const bookings = await prisma.booking.findMany({
+    where,
+    include: {
+      service: { select: { id: true, name: true } },
+      package: { select: { id: true, name: true } },
+      invoices: {
+        where: { status: { not: InvoiceStatus.VOID } },
+        select: { totalAmount: true, amountPaid: true },
+      },
+    },
+  });
+
+  const serviceMap = new Map<
+    string,
+    {
+      serviceId: string;
+      serviceName: string;
+      bookingsCount: number;
+      confirmedOrCompletedCount: number;
+      totalInvoiced: Prisma.Decimal;
+      totalPaid: Prisma.Decimal;
+    }
+  >();
+
+  for (const b of bookings) {
+    const key = b.service.id.toString();
+    const cur = serviceMap.get(key) ?? {
+      serviceId: key,
+      serviceName: b.service.name,
+      bookingsCount: 0,
+      confirmedOrCompletedCount: 0,
+      totalInvoiced: new Prisma.Decimal(0),
+      totalPaid: new Prisma.Decimal(0),
+    };
+    cur.bookingsCount += 1;
+    if (b.status === BookingStatus.CONFIRMED || b.status === BookingStatus.COMPLETED) {
+      cur.confirmedOrCompletedCount += 1;
+    }
+    for (const inv of b.invoices) {
+      cur.totalInvoiced = cur.totalInvoiced.plus(inv.totalAmount);
+      cur.totalPaid = cur.totalPaid.plus(inv.amountPaid);
+    }
+    serviceMap.set(key, cur);
+  }
+
+  const services = Array.from(serviceMap.values())
+    .map((s) => ({
+      serviceId: s.serviceId,
+      serviceName: s.serviceName,
+      bookingsCount: s.bookingsCount,
+      confirmedOrCompletedCount: s.confirmedOrCompletedCount,
+      totalInvoiced: s.totalInvoiced.toFixed(2),
+      totalPaid: s.totalPaid.toFixed(2),
+    }))
+    .sort((a, b) => b.bookingsCount - a.bookingsCount);
+
+  return serializeData({
+    dateRange: range,
+    currencyCode: studio.currencyCode,
+    services,
+  });
+}
+
+export async function getCustomerHistoryReport(query: Partial<ReportFilterQuery>) {
+  const range = resolveReportDateRange(query);
+  const studio = await getStudioContext();
+
+  const customers = await prisma.customerProfile.findMany({
+    include: {
+      user: { select: { id: true, fullName: true, phone: true, email: true, isActive: true } },
+      bookings: {
+        where:
+          range.start && range.end
+            ? { createdAt: { gte: range.start, lte: range.end } }
+            : {},
+        include: {
+          invoices: {
+            where: { status: { notIn: [InvoiceStatus.DRAFT, InvoiceStatus.VOID] } },
+            select: { totalAmount: true, amountPaid: true, balanceDue: true },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      },
+    },
+    orderBy: { id: 'desc' },
+    take: 100,
+  });
+
+  const rows = customers.map((c) => {
+    let totalInvoiced = new Prisma.Decimal(0);
+    let totalPaid = new Prisma.Decimal(0);
+    let outstandingBalance = new Prisma.Decimal(0);
+    for (const b of c.bookings) {
+      for (const inv of b.invoices) {
+        totalInvoiced = totalInvoiced.plus(inv.totalAmount);
+        totalPaid = totalPaid.plus(inv.amountPaid);
+        outstandingBalance = outstandingBalance.plus(inv.balanceDue);
+      }
+    }
+    return {
+      customerId: c.id,
+      userId: c.userId,
+      fullName: c.user.fullName,
+      phone: c.user.phone,
+      email: c.user.email,
+      telegramUsername: c.telegramUsername,
+      telegramLink: buildTelegramLink(c.telegramUsername),
+      isActive: c.user.isActive,
+      bookingsCount: c.bookings.length,
+      completedCount: c.bookings.filter((b) => b.status === BookingStatus.COMPLETED).length,
+      totalInvoiced: totalInvoiced.toFixed(2),
+      totalPaid: totalPaid.toFixed(2),
+      outstandingBalance: outstandingBalance.toFixed(2),
+      lastBookingNumber: c.bookings[0]?.bookingNumber ?? null,
+    };
+  });
+
+  return serializeData({
+    dateRange: range,
+    currencyCode: studio.currencyCode,
+    customers: rows,
+  });
+}
+
 export async function getOverviewReport(query: Partial<ReportFilterQuery>) {
-  const [financial, bookings, expenses, photographers, customers] = await Promise.all([
-    getFinancialReport({ ...query, page: 1, pageSize: 5 }),
-    getBookingsReport({ ...query, page: 1, pageSize: 5 }),
-    getExpensesReport({ ...query, page: 1, pageSize: 5 }),
-    getPhotographersReport(query),
-    getCustomersReport(query),
-  ]);
+  const [financial, bookings, expenses, photographers, customers, deliveries, services] =
+    await Promise.all([
+      getFinancialReport({ ...query, page: 1, pageSize: 5 }),
+      getBookingsReport({ ...query, page: 1, pageSize: 5 }),
+      getExpensesReport({ ...query, page: 1, pageSize: 5 }),
+      getPhotographersReport(query),
+      getCustomersReport(query),
+      getDeliveriesReport(query),
+      getServicesPopularityReport(query),
+    ]);
 
   return serializeData({
     dateRange: financial.dateRange,
@@ -861,6 +1056,11 @@ export async function getOverviewReport(query: Partial<ReportFilterQuery>) {
       photographers: photographers.photographers,
     },
     customers,
+    deliveries: {
+      summary: deliveries.summary,
+      byChannel: deliveries.byChannel,
+    },
+    services: services.services,
   });
 }
 
@@ -962,7 +1162,85 @@ export async function exportReportCsv(query: CsvExportQuery): Promise<{
     };
   }
 
-  // photographers
+  if (query.section === 'deliveries') {
+    const del = await getDeliveriesReport(query);
+    const headers = [
+      'Booking Number',
+      'Customer',
+      'Phone',
+      'Telegram',
+      'Channel',
+      'Status',
+      'Delivered At',
+      'Confirmed At',
+    ];
+    const rows = del.items.map((d: any) => [
+      d.booking?.bookingNumber ?? '',
+      d.customer?.user?.fullName ?? '',
+      d.customer?.user?.phone ?? '',
+      d.customer?.telegramUsername ? `@${d.customer.telegramUsername}` : '',
+      d.channel,
+      d.status,
+      d.deliveredAt ? String(d.deliveredAt).slice(0, 10) : '',
+      d.customerConfirmedAt ? String(d.customerConfirmedAt).slice(0, 10) : '',
+    ]);
+    return {
+      filename: `deva-deliveries-report-${stamp}.csv`,
+      csv: buildCsvDocument(headers, rows),
+    };
+  }
+
+  if (query.section === 'services') {
+    const srv = await getServicesPopularityReport(query);
+    const headers = [
+      'Service',
+      'Bookings',
+      'Confirmed/Completed',
+      `Invoiced (${srv.currencyCode})`,
+      `Paid (${srv.currencyCode})`,
+    ];
+    const rows = srv.services.map((s: any) => [
+      s.serviceName,
+      s.bookingsCount,
+      s.confirmedOrCompletedCount,
+      s.totalInvoiced,
+      s.totalPaid,
+    ]);
+    return {
+      filename: `deva-services-report-${stamp}.csv`,
+      csv: buildCsvDocument(headers, rows),
+    };
+  }
+
+  if (query.section === 'customer-history') {
+    const hist = await getCustomerHistoryReport(query);
+    const headers = [
+      'Customer',
+      'Phone',
+      'Telegram',
+      'Bookings',
+      'Completed',
+      `Invoiced (${hist.currencyCode})`,
+      `Paid (${hist.currencyCode})`,
+      `Outstanding (${hist.currencyCode})`,
+    ];
+    const rows = hist.customers.map((c: any) => [
+      c.fullName,
+      c.phone ?? '',
+      c.telegramUsername ? `@${c.telegramUsername}` : '',
+      c.bookingsCount,
+      c.completedCount,
+      c.totalInvoiced,
+      c.totalPaid,
+      c.outstandingBalance,
+    ]);
+    return {
+      filename: `deva-customer-history-${stamp}.csv`,
+      csv: buildCsvDocument(headers, rows),
+    };
+  }
+
+  // photographers (historical)
   const ph = await getPhotographersReport(query);
   const headers = [
     'Photographer',

@@ -2,7 +2,9 @@ import api from './api';
 import type { ApiResponse, User } from '../types';
 
 export interface LoginPayload {
-  email: string;
+  phone?: string;
+  email?: string;
+  identifier?: string;
   password: string;
 }
 
@@ -14,11 +16,9 @@ export interface LoginResult {
 
 export interface RegisterPayload {
   fullName: string;
-  email: string;
-  phone?: string;
+  phone: string;
+  telegramUsername: string;
   password: string;
-  address?: string;
-  preferredContactMethod?: string;
 }
 
 export interface ChangePasswordPayload {
@@ -29,11 +29,10 @@ export interface ChangePasswordPayload {
 export interface UpdateProfilePayload {
   fullName?: string;
   phone?: string | null;
+  telegramUsername?: string | null;
+  email?: string | null;
   address?: string | null;
   preferredContactMethod?: string | null;
-  specialization?: string | null;
-  bio?: string | null;
-  availabilityNotes?: string | null;
 }
 
 export async function loginRequest(payload: LoginPayload): Promise<LoginResult> {

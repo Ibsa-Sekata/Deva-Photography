@@ -18,7 +18,7 @@ interface RawAuditLogWithUser {
   user: {
     id: bigint;
     fullName: string;
-    email: string;
+    email: string | null;
     role: UserRole;
   } | null;
 }

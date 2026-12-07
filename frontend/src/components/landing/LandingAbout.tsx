@@ -77,10 +77,9 @@ export default function LandingAbout({ studio, bookNowPath }: LandingAboutProps)
             </p>
 
             <p className="mt-4 text-sm leading-relaxed text-luxury-warmgray sm:text-base">
-              From your initial session request through color-calibrated post-production and{' '}
-              {studio.includedRevisionRounds} included revision{' '}
-              {studio.includedRevisionRounds === 1 ? 'round' : 'rounds'}, every gallery is curated
-              and delivered privately so your photographs endure as personal heirlooms.
+              From your initial session request through transparent quotations, studio calendar
+              scheduling, and verified delivery via Telegram or your preferred channel, every
+              commission is coordinated seamlessly so your photographs endure as personal heirlooms.
             </p>
 
             <div className="mt-7 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-luxury-obsidian/10 pt-5 text-[11px] font-semibold uppercase tracking-[0.18em] text-luxury-charcoal sm:gap-x-5">

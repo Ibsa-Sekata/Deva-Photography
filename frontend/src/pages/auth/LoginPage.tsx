@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { Eye, EyeOff, Loader2, Lock, LogIn, Mail, UserPlus } from 'lucide-react';
+import { Eye, EyeOff, Loader2, Lock, LogIn, Phone, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import AuthLayout from '../../layouts/AuthLayout';
@@ -9,10 +9,13 @@ import { getRoleDashboardPath, useAuth } from '../../context/AuthContext';
 import { getApiErrorMessage } from '../../services/api';
 import { validateWithZod } from '../../utils/formValidation';
 
-const REMEMBER_EMAIL_KEY = 'psms_remembered_email';
+const REMEMBER_IDENTIFIER_KEY = 'psms_remembered_login';
 
 const loginFormSchema = z.object({
-  email: z.string().trim().email('Please enter a valid email address.'),
+  identifier: z
+    .string()
+    .trim()
+    .min(4, 'Please enter your phone number or email address.'),
   password: z.string().min(1, 'Password is required.'),
 });
 
@@ -24,9 +27,9 @@ export default function LoginPage() {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberEmail, setRememberEmail] = useState(() => {
+  const [rememberLogin, setRememberLogin] = useState(() => {
     try {
-      return Boolean(localStorage.getItem(REMEMBER_EMAIL_KEY));
+      return Boolean(localStorage.getItem(REMEMBER_IDENTIFIER_KEY));
     } catch {
       return false;
     }
@@ -51,14 +54,14 @@ export default function LoginPage() {
     setValue,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
-    defaultValues: { email: '', password: '' },
+    defaultValues: { identifier: '', password: '' },
   });
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(REMEMBER_EMAIL_KEY);
+      const saved = localStorage.getItem(REMEMBER_IDENTIFIER_KEY);
       if (saved) {
-        setValue('email', saved);
+        setValue('identifier', saved);
       }
     } catch {
       // Ignore storage restrictions
@@ -70,19 +73,23 @@ export default function LoginPage() {
       return;
     }
 
-    const normalizedEmail = values.email.trim().toLowerCase();
+    const rawIdentifier = values.identifier.trim();
+    const isEmail = rawIdentifier.includes('@');
 
     try {
       const user = await login({
-        email: normalizedEmail,
+        ...(isEmail
+          ? { email: rawIdentifier.toLowerCase() }
+          : { phone: rawIdentifier }),
+        identifier: rawIdentifier,
         password: values.password,
       });
 
       try {
-        if (rememberEmail) {
-          localStorage.setItem(REMEMBER_EMAIL_KEY, normalizedEmail);
+        if (rememberLogin) {
+          localStorage.setItem(REMEMBER_IDENTIFIER_KEY, rawIdentifier);
         } else {
-          localStorage.removeItem(REMEMBER_EMAIL_KEY);
+          localStorage.removeItem(REMEMBER_IDENTIFIER_KEY);
         }
       } catch {
         // Ignore storage restrictions
@@ -102,39 +109,42 @@ export default function LoginPage() {
         navigate(getRoleDashboardPath(user.role), { replace: true });
       }
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Invalid email or password.'));
+      toast.error(getApiErrorMessage(err, 'Invalid phone number/email or password.'));
     }
   };
 
   return (
     <AuthLayout
       title="Welcome Back"
-      subtitle="Sign in with your account to continue"
+      subtitle="Sign in with your phone number and password"
       activeTab="login"
       cardWidth="md"
       redirectSuffix={redirectSuffix}
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
         <div>
-          <label htmlFor="email" className="block text-xs font-semibold uppercase tracking-[0.12em] text-white/90">
-            Email Address
+          <label
+            htmlFor="identifier"
+            className="block text-xs font-semibold uppercase tracking-[0.12em] text-white/90"
+          >
+            Phone Number (or Studio Email)
           </label>
           <div className="relative mt-1.5">
-            <Mail
+            <Phone
               className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/70"
               aria-hidden="true"
             />
             <input
-              id="email"
-              type="email"
-              autoComplete="email"
-              placeholder="Email Address"
+              id="identifier"
+              type="text"
+              autoComplete="username"
+              placeholder="+251 9XX XXX XXX or email"
               className="auth-input pl-10"
-              {...register('email')}
+              {...register('identifier')}
             />
           </div>
-          {errors.email && (
-            <p className="mt-1.5 text-xs font-medium text-rose-200">{errors.email.message}</p>
+          {errors.identifier && (
+            <p className="mt-1.5 text-xs font-medium text-rose-200">{errors.identifier.message}</p>
           )}
         </div>
 
@@ -175,8 +185,8 @@ export default function LoginPage() {
           <label className="inline-flex cursor-pointer select-none items-center gap-2 text-white/90">
             <input
               type="checkbox"
-              checked={rememberEmail}
-              onChange={(e) => setRememberEmail(e.target.checked)}
+              checked={rememberLogin}
+              onChange={(e) => setRememberLogin(e.target.checked)}
               className="h-4 w-4 rounded border-white/40 bg-white/15 accent-[#C8A46A]"
             />
             <span>Remember me</span>

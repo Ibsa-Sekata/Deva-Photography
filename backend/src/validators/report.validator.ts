@@ -16,6 +16,9 @@ export const CSV_EXPORT_SECTIONS = [
   'bookings',
   'expenses',
   'photographers',
+  'deliveries',
+  'services',
+  'customer-history',
 ] as const;
 
 export type ReportDatePreset = (typeof REPORT_DATE_PRESETS)[number];

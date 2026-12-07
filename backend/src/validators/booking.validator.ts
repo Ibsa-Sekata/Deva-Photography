@@ -5,6 +5,9 @@ const positiveId = z
   .union([z.number().int().positive(), z.string().trim().regex(/^[1-9]\d*$/)])
   .transform((val) => BigInt(val));
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+
 export const createBookingSchema = z
   .object({
     serviceId: positiveId,
@@ -12,13 +15,14 @@ export const createBookingSchema = z
     requestedDate: z
       .string()
       .trim()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, 'requestedDate must use YYYY-MM-DD format.'),
+      .regex(DATE_RE, 'requestedDate must use YYYY-MM-DD format.'),
     requestedStartTime: z
       .string()
       .trim()
-      .regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, 'requestedStartTime must use HH:MM format.')
+      .regex(TIME_RE, 'requestedStartTime must use HH:MM format.')
       .nullable()
       .optional(),
+    durationMinutes: z.number().int().min(15).max(720).nullable().optional(),
     location: z.string().trim().max(255).nullable().optional(),
     customerRequirements: z.string().trim().max(4000).nullable().optional(),
     bookingType: z.nativeEnum(BookingType).default(BookingType.STANDARD),
@@ -29,6 +33,10 @@ export const createBookingSchema = z
 export const listBookingsQuerySchema = z.object({
   status: z.nativeEnum(BookingStatus).optional(),
   bookingType: z.nativeEnum(BookingType).optional(),
+  search: z.string().trim().max(120).optional(),
+  date: z.string().trim().regex(DATE_RE).optional(),
+  fromDate: z.string().trim().regex(DATE_RE).optional(),
+  toDate: z.string().trim().regex(DATE_RE).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
@@ -56,6 +64,53 @@ export const adminBookingDecisionSchema = z
       });
     }
   });
+
+export const adminProposeDateSchema = z
+  .object({
+    proposedDate: z
+      .string()
+      .trim()
+      .regex(DATE_RE, 'proposedDate must use YYYY-MM-DD format.'),
+    proposedStartTime: z
+      .string()
+      .trim()
+      .regex(TIME_RE, 'proposedStartTime must use HH:MM format.')
+      .nullable()
+      .optional(),
+    durationMinutes: z.number().int().min(15).max(720).nullable().optional(),
+    proposalNotes: z.string().trim().max(2000).nullable().optional(),
+  })
+  .strict();
+
+export const customerRespondProposalSchema = z
+  .object({
+    decision: z.enum(['ACCEPT', 'DECLINE']),
+    notes: z.string().trim().max(1000).nullable().optional(),
+  })
+  .strict();
+
+export const adminRescheduleBookingSchema = z
+  .object({
+    requestedDate: z
+      .string()
+      .trim()
+      .regex(DATE_RE, 'requestedDate must use YYYY-MM-DD format.'),
+    requestedStartTime: z
+      .string()
+      .trim()
+      .regex(TIME_RE, 'requestedStartTime must use HH:MM format.')
+      .nullable()
+      .optional(),
+    durationMinutes: z.number().int().min(15).max(720).nullable().optional(),
+    notes: z.string().trim().max(2000).nullable().optional(),
+  })
+  .strict();
+
+export const adminBookingNotesSchema = z
+  .object({
+    internalNotes: z.string().trim().max(4000).nullable(),
+  })
+  .strict();
 
 export const adminConfirmBookingSchema = z
   .object({
@@ -89,5 +144,9 @@ export const customerCancelBookingSchema = z
 export type CreateBookingInput = z.infer<typeof createBookingSchema>;
 export type ListBookingsQuery = z.infer<typeof listBookingsQuerySchema>;
 export type AdminBookingDecisionInput = z.infer<typeof adminBookingDecisionSchema>;
+export type AdminProposeDateInput = z.infer<typeof adminProposeDateSchema>;
+export type CustomerRespondProposalInput = z.infer<typeof customerRespondProposalSchema>;
+export type AdminRescheduleBookingInput = z.infer<typeof adminRescheduleBookingSchema>;
+export type AdminBookingNotesInput = z.infer<typeof adminBookingNotesSchema>;
 export type AdminConfirmBookingInput = z.infer<typeof adminConfirmBookingSchema>;
 export type AdminUpdateBookingStatusInput = z.infer<typeof adminUpdateBookingStatusSchema>;

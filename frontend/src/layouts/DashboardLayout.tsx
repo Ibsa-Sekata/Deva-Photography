@@ -12,17 +12,17 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
   Bell,
-  Briefcase,
   Building2,
+  CalendarClock,
   CalendarDays,
   Camera,
   ChevronDown,
   ChevronRight,
+  CreditCard,
   FileCheck2,
   FileSpreadsheet,
   FileText,
   History,
-  Images,
   KeyRound,
   LayoutDashboard,
   Loader2,
@@ -32,6 +32,7 @@ import {
   Package,
   Receipt,
   Search,
+  Send,
   Settings,
   ShieldCheck,
   Star,
@@ -85,12 +86,6 @@ const ROLE_THEME: Record<
     badgeClass: 'bg-brand-500/15 text-brand-300 border-brand-400/30',
     roleLabel: 'Studio Administrator',
   },
-  PHOTOGRAPHER: {
-    sidebarBg: 'bg-slate-900',
-    activeClass: 'bg-studio-amethyst text-white shadow-md',
-    badgeClass: 'bg-purple-500/20 text-purple-200 border-purple-400/30',
-    roleLabel: 'Photographer & Editor',
-  },
   CUSTOMER: {
     sidebarBg: 'bg-studio-navy',
     activeClass: 'bg-brand-500 text-white shadow-glow',
@@ -109,8 +104,6 @@ function getNotificationsPath(role: UserRole): string {
   switch (role) {
     case 'ADMIN':
       return '/admin/notifications';
-    case 'PHOTOGRAPHER':
-      return '/photographer/notifications';
     case 'CUSTOMER':
       return '/customer/notifications';
   }
@@ -119,7 +112,7 @@ function getNotificationsPath(role: UserRole): string {
 function getNavItems(role: UserRole, unreadCount: number): NavItem[] {
   switch (role) {
     case 'ADMIN':
-      // Exactly 10 main navigation items so all fit on a desktop viewport without scrolling
+      // Exactly 9 top-level navigation items so all fit cleanly on 1 desktop screen without scrolling
       return [
         { id: 'dashboard', label: 'Dashboard', to: '/admin', icon: LayoutDashboard },
         {
@@ -127,13 +120,14 @@ function getNavItems(role: UserRole, unreadCount: number): NavItem[] {
           label: 'Bookings',
           icon: CalendarDays,
           children: [
-            { label: 'Bookings', to: '/admin/bookings', icon: CalendarDays },
+            { label: 'Appointments Calendar', to: '/admin/appointments', icon: CalendarClock },
+            { label: 'All Bookings', to: '/admin/bookings', icon: CalendarDays },
             { label: 'Quotations', to: '/admin/quotations', icon: FileSpreadsheet },
+            { label: 'Statements', to: '/admin/statements', icon: FileText },
             { label: 'Contracts', to: '/admin/contracts', icon: FileCheck2 },
           ],
         },
-        { id: 'jobs', label: 'Photography Jobs', to: '/admin/jobs', icon: Briefcase },
-        { id: 'users', label: 'Users & Staff', to: '/admin/users', icon: Users },
+        { id: 'customers', label: 'Customers', to: '/admin/customers', icon: Users },
         {
           id: 'services-packages',
           label: 'Services & Packages',
@@ -154,11 +148,11 @@ function getNavItems(role: UserRole, unreadCount: number): NavItem[] {
             { label: 'Bank Accounts', to: '/admin/bank-accounts', icon: Building2 },
           ],
         },
-        { id: 'galleries', label: 'Galleries', to: '/admin/galleries', icon: Images },
-        { id: 'feedback', label: 'Customer Feedback', to: '/admin/feedback', icon: Star },
+        { id: 'deliveries', label: 'Deliveries', to: '/admin/deliveries', icon: Send },
+        { id: 'feedback', label: 'Feedback', to: '/admin/feedback', icon: Star },
         {
-          id: 'reports-audit',
-          label: 'Reports & Audit Logs',
+          id: 'reports',
+          label: 'Reports',
           icon: BarChart3,
           children: [
             { label: 'Reports & Analytics', to: '/admin/reports', icon: BarChart3 },
@@ -167,34 +161,23 @@ function getNavItems(role: UserRole, unreadCount: number): NavItem[] {
         },
         { id: 'settings', label: 'Studio Settings', to: '/admin/settings', icon: Settings },
       ];
-    case 'PHOTOGRAPHER':
-      return [
-        { label: 'Workspace', to: '/photographer', icon: LayoutDashboard },
-        {
-          label: 'Notifications',
-          to: '/photographer/notifications',
-          icon: Bell,
-          badge: unreadCount,
-        },
-        { label: 'Assigned Jobs', to: '/photographer/jobs', icon: Briefcase },
-        { label: 'Photo Uploads', to: '/photographer/uploads', icon: Images },
-        { label: 'My Profile', to: '/profile', icon: UserIcon },
-      ];
     case 'CUSTOMER':
       return [
-        { label: 'Dashboard', to: '/customer', icon: LayoutDashboard },
+        { id: 'dashboard', label: 'Dashboard', to: '/customer', icon: LayoutDashboard },
+        { id: 'bookings', label: 'My Bookings', to: '/customer/bookings', icon: CalendarDays },
+        { id: 'statements', label: 'My Statements', to: '/customer/statements', icon: FileSpreadsheet },
+        { id: 'invoices', label: 'My Invoices', to: '/customer/invoices', icon: FileText },
+        { id: 'payments', label: 'My Payments', to: '/customer/payments', icon: CreditCard },
+        { id: 'deliveries', label: 'My Delivery Status', to: '/customer/deliveries', icon: Send },
+        { id: 'feedback', label: 'Feedback', to: '/customer/feedback', icon: MessageSquareHeart },
         {
+          id: 'notifications',
           label: 'Notifications',
           to: '/customer/notifications',
           icon: Bell,
           badge: unreadCount,
         },
-        { label: 'Services & Packages', to: '/customer/services', icon: Camera },
-        { label: 'My Bookings', to: '/customer/bookings', icon: CalendarDays },
-        { label: 'Invoices & Transfers', to: '/customer/invoices', icon: FileText },
-        { label: 'My Galleries', to: '/customer/galleries', icon: Images },
-        { label: 'Feedback', to: '/customer/feedback', icon: MessageSquareHeart },
-        { label: 'My Profile', to: '/profile', icon: UserIcon },
+        { id: 'profile', label: 'My Profile', to: '/profile', icon: UserIcon },
       ];
   }
 }
@@ -219,6 +202,8 @@ function getSearchableNavItems(role: UserRole, navItems: NavItem[], unreadCount:
       icon: Bell,
     });
     flat.push({ label: 'My Profile', to: '/profile', icon: UserIcon });
+  } else {
+    flat.push({ label: 'Services & Packages', to: '/customer/services', icon: Camera });
   }
   return flat;
 }
@@ -429,7 +414,9 @@ function SidebarContentPanel({
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-semibold text-white">{user.fullName}</p>
-            <p className="truncate text-[11px] text-slate-400">{user.email}</p>
+            <p className="truncate text-[11px] text-slate-400">
+              {user.phone || user.email || 'Account'}
+            </p>
           </div>
         </div>
 
@@ -842,7 +829,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                       <p className="truncate text-xs font-semibold text-slate-900">
                         {user.fullName}
                       </p>
-                      <p className="truncate text-[11px] text-slate-500">{user.email}</p>
+                      <p className="truncate text-[11px] text-slate-500">
+                        {user.phone || user.email || ''}
+                      </p>
                     </div>
 
                     <div className="py-1">

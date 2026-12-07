@@ -155,6 +155,9 @@ describe('Phase 3B — Photography Jobs, Assignments, Galleries & Customer Revie
         });
         const assetIds = assets.map((a) => a.id);
         if (assetIds.length > 0) {
+          await prisma.photoVersion.deleteMany({
+            where: { photoAssetId: { in: assetIds } },
+          });
           await prisma.revisionRequest.deleteMany({
             where: { photoAssetId: { in: assetIds } },
           });
@@ -359,5 +362,82 @@ describe('Phase 3B — Photography Jobs, Assignments, Galleries & Customer Revie
       .get(`/api/photos/${finalId}/download`)
       .set('Authorization', `Bearer ${custBToken}`);
     expect(custBPhotoDl.status).toBe(403);
+
+    // 6. Batch multi-upload, edited version preservation, Admin review (approve/reject), delivery & ZIP download
+    const batchRes = await request
+      .post(`/api/jobs/${jobId}/photos/batch`)
+      .set('Authorization', `Bearer ${photo2Token}`)
+      .field('assetType', 'ORIGINAL')
+      .field('category', 'Portraits')
+      .attach('photos', VALID_PNG_BUFFER, 'batch_orig_1.png')
+      .attach('photos', Buffer.from('MZ_FAKE_EXE'), 'malware.exe');
+    expect(batchRes.status).toBe(201);
+    expect(batchRes.body.data.uploadedCount).toBe(1);
+    expect(batchRes.body.data.failedCount).toBe(1);
+    const batchOrigId = batchRes.body.data.succeeded[0].id as string;
+    uploadedPhotoPaths.push(batchRes.body.data.succeeded[0].filePath);
+
+    // Uploading edited version against ORIGINAL creates linked child without overwriting ORIGINAL
+    const editFromOrigRes = await request
+      .post(`/api/photos/${batchOrigId}/versions`)
+      .set('Authorization', `Bearer ${photo2Token}`)
+      .field('assetType', 'PREVIEW')
+      .field('editingNotes', 'Color balanced first edit')
+      .attach('photo', VALID_PNG_BUFFER, 'batch_edit_v1.png');
+    expect(editFromOrigRes.status).toBe(201);
+    const childEditId = editFromOrigRes.body.data.asset.id as string;
+    expect(childEditId).not.toBe(batchOrigId);
+    uploadedPhotoPaths.push(editFromOrigRes.body.data.asset.filePath);
+
+    // Admin rejects edited preview -> requires mandatory notes & stays hidden from customer
+    const rejectEditRes = await request
+      .patch(`/api/admin/photos/${childEditId}/review`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ decision: 'REJECT', reviewNotes: 'Adjust highlights slightly' });
+    expect(rejectEditRes.status).toBe(200);
+    expect(rejectEditRes.body.data.asset.reviewStatus).toBe('REJECTED');
+
+    // Photographer uploads v2 on edited asset without deleting v1
+    const editV2Res = await request
+      .post(`/api/photos/${childEditId}/versions`)
+      .set('Authorization', `Bearer ${photo2Token}`)
+      .field('assetType', 'FINAL')
+      .field('editingNotes', 'Highlights fixed in v2')
+      .attach('photo', VALID_PNG_BUFFER, 'batch_final_v2.png');
+    expect(editV2Res.status).toBe(201);
+    expect(editV2Res.body.data.asset.currentVersionNumber).toBe(2);
+    uploadedPhotoPaths.push(editV2Res.body.data.asset.filePath);
+
+    const versionsList = await request
+      .get(`/api/photos/${childEditId}/versions`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(versionsList.status).toBe(200);
+    expect(versionsList.body.data.versions.length).toBe(2);
+
+    const approveV2Res = await request
+      .patch(`/api/admin/photos/${childEditId}/review`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ decision: 'APPROVE', promoteToFinal: true });
+    expect(approveV2Res.status).toBe(200);
+
+    const deliverRes = await request
+      .patch(`/api/admin/jobs/${jobId}/gallery/deliver`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ deliveryNotes: 'All finals delivered.' });
+    expect(deliverRes.status).toBe(200);
+    expect(deliverRes.body.data.gallery.deliveredAt).toBeTruthy();
+
+    // Customer A downloads ZIP bundle of final deliverables; Customer B gets 403
+    const [zipCustA, zipCustB] = await Promise.all([
+      request
+        .get(`/api/galleries/${galleryId}/download-zip`)
+        .set('Authorization', `Bearer ${custAToken}`),
+      request
+        .get(`/api/galleries/${galleryId}/download-zip`)
+        .set('Authorization', `Bearer ${custBToken}`),
+    ]);
+    expect(zipCustA.status).toBe(200);
+    expect(zipCustA.headers['content-type']).toContain('application/zip');
+    expect(zipCustB.status).toBe(403);
   });
 });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Eye, FileText, Loader2, Plus } from 'lucide-react';
+import { Download, Eye, FileText, Loader2, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
@@ -8,7 +8,11 @@ import PageHeader from '../../components/common/PageHeader';
 import StatusBadge from '../../components/common/StatusBadge';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
-import { createAdminInvoice, fetchAdminInvoices } from '../../services/billing.service';
+import {
+  createAdminInvoice,
+  downloadDocumentPdf,
+  fetchAdminInvoices,
+} from '../../services/billing.service';
 import { fetchAdminBookings } from '../../services/booking.service';
 import type { BookingSummary, InvoiceSummary } from '../../types';
 
@@ -158,7 +162,21 @@ export default function AdminInvoicesPage() {
                       <td className="px-5 py-4">
                         <StatusBadge status={inv.status} />
                       </td>
-                      <td className="px-5 py-4 text-right">
+                      <td className="px-5 py-4 text-right space-x-2 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void downloadDocumentPdf(
+                              'invoice',
+                              inv.id,
+                              `${inv.invoiceNumber}.pdf`
+                            )
+                          }
+                          className="studio-btn-outline px-2.5 py-1.5 text-xs"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          PDF
+                        </button>
                         <button
                           type="button"
                           onClick={() => setSelectedInvoice(inv)}

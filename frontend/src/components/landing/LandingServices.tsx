@@ -181,7 +181,7 @@ export default function LandingServices({
 
                         <p className="mt-3 flex-1 break-words text-sm leading-relaxed text-luxury-warmgray">
                           {service.description ||
-                            'Tailored editorial coverage, composed lighting direction, and curated private gallery delivery.'}
+                            'Tailored editorial coverage, composed lighting direction, and coordinated delivery directly to you via Telegram.'}
                         </p>
                       </div>
                     </div>
@@ -320,8 +320,7 @@ export default function LandingServices({
 
                   <div className="mt-7 flex flex-col gap-3 border-t border-luxury-obsidian/10 pt-5 sm:flex-row sm:items-center sm:justify-between">
                     <span className="text-xs text-luxury-warmgray">
-                      Confirmed commissions include {studio.includedRevisionRounds} gallery revision{' '}
-                      {studio.includedRevisionRounds === 1 ? 'round' : 'rounds'}.
+                      Studio sessions include {studio.depositPercentage}% deposit confirmation and direct Telegram delivery tracking.
                     </span>
 
                     <Link

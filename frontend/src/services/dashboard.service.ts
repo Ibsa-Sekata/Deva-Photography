@@ -1,14 +1,15 @@
 import api from './api';
 import type {
   ApiResponse,
+  BookingStatement,
   BookingSummary,
   ExpenseStats,
+  ExternalDelivery,
   FeedbackStats,
-  GallerySummary,
   InvoiceSummary,
+  OverviewReportData,
   PaginatedResult,
   PaymentSummary,
-  PhotographyJobSummary,
   PublicLandingData,
   ServiceItem,
   StudioBankAccount,
@@ -39,8 +40,16 @@ export async function fetchPublicLandingData(): Promise<PublicLandingData> {
     res.data.data ?? {
       studio: {
         studioName: 'Deva Photography Studio',
+        studioPhone: null,
+        studioEmail: null,
+        studioAddress: null,
         currencyCode: 'ETB',
         depositPercentage: 30,
+        workingDays: [1, 2, 3, 4, 5, 6],
+        workStartTime: '09:00',
+        workEndTime: '18:00',
+        defaultAppointmentDurationMinutes: 60,
+        maxConcurrentBookings: 1,
         includedRevisionRounds: 2,
       },
       services: [],
@@ -57,13 +66,16 @@ export async function fetchPublicLandingData(): Promise<PublicLandingData> {
 }
 
 export async function fetchAdminOverviewData() {
+  const todayIso = new Date().toISOString().slice(0, 10);
   const [
     usersRes,
     customersRes,
     servicesRes,
     bookingsRes,
     paymentsRes,
-    jobsRes,
+    deliveriesRes,
+    appointmentsRes,
+    overviewRes,
     settingsRes,
     banksRes,
     feedbackRes,
@@ -72,11 +84,15 @@ export async function fetchAdminOverviewData() {
     api.get<ApiResponse<PaginatedResult<User>>>('/admin/users?pageSize=5'),
     api.get<ApiResponse<PaginatedResult<User>>>('/admin/users?role=CUSTOMER&pageSize=1'),
     api.get<ApiResponse<{ services: ServiceItem[] }>>('/admin/services'),
-    api.get<ApiResponse<PaginatedResult<BookingSummary>>>('/admin/bookings?pageSize=5'),
+    api.get<ApiResponse<PaginatedResult<BookingSummary>>>('/admin/bookings?pageSize=6'),
     api.get<ApiResponse<PaginatedResult<PaymentSummary>>>(
       '/admin/payments?status=UNDER_VERIFICATION&pageSize=5'
     ),
-    api.get<ApiResponse<{ jobs: PhotographyJobSummary[] }>>('/admin/jobs'),
+    api.get<ApiResponse<PaginatedResult<ExternalDelivery>>>('/admin/deliveries?pageSize=5'),
+    api.get<ApiResponse<{ appointments: BookingSummary[] }>>(
+      `/admin/appointments?fromDate=${todayIso}&toDate=${todayIso}`
+    ),
+    api.get<ApiResponse<OverviewReportData>>('/admin/reports/overview?preset=all_time'),
     api.get<ApiResponse<{ settings: StudioSettings }>>('/admin/settings'),
     api.get<ApiResponse<{ bankAccounts: StudioBankAccount[] }>>('/admin/bank-accounts'),
     api.get<ApiResponse<{ stats: FeedbackStats }>>('/admin/feedback?pageSize=1'),
@@ -91,7 +107,9 @@ export async function fetchAdminOverviewData() {
     totalBookings: bookingsRes.data.data?.pagination.total ?? 0,
     pendingPayments: paymentsRes.data.data?.items ?? [],
     totalPendingPayments: paymentsRes.data.data?.pagination.total ?? 0,
-    jobs: jobsRes.data.data?.jobs ?? [],
+    recentDeliveries: deliveriesRes.data.data?.items ?? [],
+    todayAppointments: appointmentsRes.data.data?.appointments ?? [],
+    overview: overviewRes.data.data ?? null,
     settings: settingsRes.data.data?.settings ?? null,
     bankAccounts: banksRes.data.data?.bankAccounts ?? [],
     feedbackStats: feedbackRes.data.data?.stats ?? null,
@@ -99,29 +117,29 @@ export async function fetchAdminOverviewData() {
   };
 }
 
-export async function fetchPhotographerOverviewData(): Promise<PhotographyJobSummary[]> {
-  const res = await api.get<ApiResponse<{ jobs: PhotographyJobSummary[] }>>(
-    '/photographer/jobs'
-  );
-  return res.data.data?.jobs ?? [];
-}
-
 export async function fetchCustomerOverviewData() {
-  const [bookingsRes, invoicesRes, galleriesRes, banksRes, servicesRes] =
+  const [bookingsRes, invoicesRes, deliveriesRes, statementsRes, banksRes, servicesRes] =
     await Promise.all([
       api.get<ApiResponse<PaginatedResult<BookingSummary>>>('/bookings?pageSize=5'),
       api.get<ApiResponse<PaginatedResult<InvoiceSummary>>>('/invoices?pageSize=5'),
-      api.get<ApiResponse<{ galleries: GallerySummary[] }>>('/galleries'),
+      api.get<ApiResponse<{ deliveries: ExternalDelivery[] }>>('/deliveries'),
+      api.get<ApiResponse<{ statements: BookingStatement[] }>>('/statements'),
       api.get<ApiResponse<{ bankAccounts: StudioBankAccount[] }>>('/bank-accounts'),
       api.get<ApiResponse<{ services: ServiceItem[] }>>('/services'),
     ]);
+
+  const deliveries = deliveriesRes.data.data?.deliveries ?? [];
+  const statements = statementsRes.data.data?.statements ?? [];
 
   return {
     bookings: bookingsRes.data.data?.items ?? [],
     totalBookings: bookingsRes.data.data?.pagination.total ?? 0,
     invoices: invoicesRes.data.data?.items ?? [],
     totalInvoices: invoicesRes.data.data?.pagination.total ?? 0,
-    galleries: galleriesRes.data.data?.galleries ?? [],
+    deliveries: deliveries.slice(0, 5),
+    totalDeliveries: deliveries.length,
+    statements: statements.slice(0, 5),
+    totalStatements: statements.length,
     bankAccounts: banksRes.data.data?.bankAccounts ?? [],
     services: servicesRes.data.data?.services ?? [],
   };

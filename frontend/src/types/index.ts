@@ -2,10 +2,25 @@
 //  Shared TypeScript types aligned with PSMS backend DTOs
 // ─────────────────────────────────────────────────────────────────────────────
 
-export type UserRole = 'ADMIN' | 'PHOTOGRAPHER' | 'CUSTOMER';
+export type UserRole = 'ADMIN' | 'CUSTOMER';
+export type DeliveryChannel =
+  | 'TELEGRAM'
+  | 'WHATSAPP'
+  | 'INSTAGRAM'
+  | 'FACEBOOK'
+  | 'OTHER';
+export type ExternalDeliveryStatus =
+  | 'READY'
+  | 'SENT'
+  | 'CUSTOMER_CONFIRMED'
+  | 'FAILED'
+  | 'RETRYING';
+export type StatementStatus = 'ISSUED' | 'SUPERSEDED';
 
 export interface CustomerProfile {
   id: string;
+  telegramUsername: string | null;
+  telegramLink?: string | null;
   address: string | null;
   preferredContactMethod: string | null;
   profileNotes: string | null;
@@ -13,20 +28,14 @@ export interface CustomerProfile {
   updatedAt: string;
 }
 
-export interface PhotographerProfile {
-  id: string;
-  specialization: string | null;
-  bio: string | null;
-  availabilityNotes: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
 export interface User {
   id: string;
   fullName: string;
-  email: string;
+  email: string | null;
   phone: string | null;
+  telegramUsername?: string | null;
+  telegramLink?: string | null;
+  needsContactSetup?: boolean;
   role: UserRole;
   isActive: boolean;
   mustChangePassword: boolean;
@@ -35,7 +44,6 @@ export interface User {
   createdAt: string;
   updatedAt: string;
   customerProfile?: CustomerProfile | null;
-  photographerProfile?: PhotographerProfile | null;
 }
 
 export interface ApiResponse<T = unknown> {
@@ -82,13 +90,42 @@ export interface ServiceItem {
 export interface StudioSettings {
   id: string;
   studioName: string;
+  studioPhone: string | null;
+  studioEmail: string | null;
+  studioAddress: string | null;
   depositPercentage: string;
   currencyCode: string;
   maxReceiptSizeMb: number;
   acceptedReceiptFormats: string[];
+  workingDays: number[];
+  workStartTime: string;
+  workEndTime: string;
+  defaultAppointmentDurationMinutes: number;
+  maxConcurrentBookings: number;
   includedRevisionRounds: number;
   paymentReviewTargetHours: number;
   updatedAt: string;
+}
+
+export interface StudioBlockedDate {
+  id: string;
+  blockedDate: string;
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface PublicAvailabilityData {
+  workingDays: number[];
+  workStartTime: string;
+  workEndTime: string;
+  defaultAppointmentDurationMinutes: number;
+  maxConcurrentBookings: number;
+  blockedDates: Array<{ date: string; reason: string | null }>;
+  occupiedSlots: Array<{
+    date: string;
+    startTime: string | null;
+    durationMinutes: number;
+  }>;
 }
 
 export interface StudioBankAccount {
@@ -135,7 +172,16 @@ export interface Quotation {
     service?: { id: string; name: string };
     customer?: {
       id: string;
-      user?: { id: string; fullName: string; email: string };
+      telegramUsername?: string | null;
+      telegramLink?: string | null;
+      user?: {
+        id: string;
+        fullName: string;
+        email: string | null;
+        phone?: string | null;
+        telegramUsername?: string | null;
+        telegramLink?: string | null;
+      };
     };
     contract?: { id: string; contractNumber: string; status: string } | null;
     invoices?: Array<{ id: string; invoiceNumber: string; status: string; totalAmount: string }>;
@@ -196,10 +242,25 @@ export interface PaymentSummary {
     balanceDue: string;
     status: string;
     bookingId: string;
+    booking?: {
+      id: string;
+      bookingNumber: string;
+      requestedDate?: string;
+      service?: { id: string; name: string };
+    };
   };
   customer?: {
     id: string;
-    user?: { id: string; fullName: string; email: string; phone: string | null };
+    telegramUsername?: string | null;
+    telegramLink?: string | null;
+    user?: {
+      id: string;
+      fullName: string;
+      email: string | null;
+      phone: string | null;
+      telegramUsername?: string | null;
+      telegramLink?: string | null;
+    };
   };
 }
 
@@ -229,7 +290,16 @@ export interface InvoiceSummary {
     package?: { id: string; name: string; price: string } | null;
     customer?: {
       id: string;
-      user?: { id: string; fullName: string; email: string };
+      telegramUsername?: string | null;
+      telegramLink?: string | null;
+      user?: {
+        id: string;
+        fullName: string;
+        email: string | null;
+        phone?: string | null;
+        telegramUsername?: string | null;
+        telegramLink?: string | null;
+      };
     };
   };
   payments?: PaymentSummary[];
@@ -255,19 +325,94 @@ export interface RevisionRequest {
   createdAt: string;
 }
 
+export type PhotoStage =
+  | 'ORIGINAL_UPLOADED'
+  | 'EDITING_IN_PROGRESS'
+  | 'EDITED_UPLOADED'
+  | 'ADMIN_REVIEW'
+  | 'CUSTOMER_REVIEW'
+  | 'REVISION_REQUESTED'
+  | 'FINAL_APPROVED'
+  | 'DELIVERED';
+
+export type PhotoReviewStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface PhotoVersion {
+  id: string;
+  photoAssetId: string;
+  versionNumber: number;
+  assetType: 'ORIGINAL' | 'PREVIEW' | 'FINAL' | 'VIDEO';
+  stage: PhotoStage;
+  reviewStatus: PhotoReviewStatus;
+  filePath: string;
+  originalFilename: string;
+  mimeType: string;
+  fileSizeBytes: string;
+  width: number | null;
+  height: number | null;
+  editingNotes: string | null;
+  reviewNotes: string | null;
+  uploadedBy: string;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  revisionRequestId: string | null;
+  isCurrent: boolean;
+  createdAt: string;
+  uploadedByUser?: { id: string; fullName: string };
+  reviewedByUser?: { id: string; fullName: string } | null;
+  revisionRequest?: {
+    id: string;
+    roundNumber: number;
+    description: string;
+    status: string;
+  } | null;
+}
+
 export interface PhotoAsset {
   id: string;
   jobId: string;
   galleryId: string | null;
   assetType: 'ORIGINAL' | 'PREVIEW' | 'FINAL' | 'VIDEO';
+  stage?: PhotoStage;
+  reviewStatus?: PhotoReviewStatus;
+  reviewNotes?: string | null;
+  reviewedAt?: string | null;
   originalFilename: string;
   mimeType: string;
   fileSizeBytes: string;
+  width?: number | null;
+  height?: number | null;
+  category?: string | null;
   caption: string | null;
+  currentVersionNumber?: number;
+  parentAssetId?: string | null;
+  revisionRequestId?: string | null;
   isPublished: boolean;
+  deliveredAt?: string | null;
   uploadedAt: string;
+  uploadedByUser?: { id: string; fullName: string };
+  reviewedByUser?: { id: string; fullName: string } | null;
+  parentAsset?: {
+    id: string;
+    originalFilename: string;
+    assetType: string;
+    stage: PhotoStage;
+  } | null;
+  versions?: PhotoVersion[];
   selections?: PhotoSelection[];
   revisionRequests?: RevisionRequest[];
+}
+
+export interface BatchUploadResult {
+  uploadedCount: number;
+  failedCount: number;
+  succeeded: PhotoAsset[];
+  failed: Array<{
+    filename: string;
+    sizeBytes: number;
+    code: string;
+    message: string;
+  }>;
 }
 
 export interface PhotographyJobSummary {
@@ -282,6 +427,7 @@ export interface PhotographyJobSummary {
     id?: string;
     bookingNumber: string;
     requestedDate: string;
+    requestedStartTime?: string | null;
     location: string | null;
     customerRequirements?: string | null;
     status?: string;
@@ -314,8 +460,106 @@ export interface GallerySummary {
   title: string;
   status: string;
   publishedAt: string | null;
-  job?: { id: string; jobNumber: string; status: string };
+  deliveredAt?: string | null;
+  deliveryNotes?: string | null;
+  includedRevisionRounds?: number;
+  publishedByUser?: { id: string; fullName: string } | null;
+  deliveredByUser?: { id: string; fullName: string } | null;
+  job?: {
+    id: string;
+    jobNumber: string;
+    status: string;
+    booking?: {
+      bookingNumber: string;
+      requestedDate: string;
+      service?: { id: string; name: string };
+      package?: { id: string; name: string; includedPhotos: number | null } | null;
+    };
+  };
   photoAssets?: PhotoAsset[];
+}
+
+export interface BookingStatement {
+  id: string;
+  bookingId: string;
+  statementNumber: string;
+  status: StatementStatus;
+  agreedAmount: string;
+  depositRequired: string;
+  paidAmount: string;
+  remainingBalance: string;
+  currencyCode: string;
+  terms: string | null;
+  notes: string | null;
+  issuedBy: string;
+  issuedAt: string;
+  createdAt: string;
+  issuedByUser?: { id: string; fullName: string };
+  booking?: {
+    id: string;
+    bookingNumber: string;
+    bookingType: 'STANDARD' | 'CUSTOM';
+    status: string;
+    requestedDate: string;
+    requestedStartTime?: string | null;
+    durationMinutes?: number | null;
+    location?: string | null;
+    service?: { id: string; name: string };
+    package?: { id: string; name: string; price?: string } | null;
+    customer?: {
+      id: string;
+      telegramUsername?: string | null;
+      telegramLink?: string | null;
+      user?: {
+        id: string;
+        fullName: string;
+        email: string | null;
+        phone: string | null;
+        telegramUsername?: string | null;
+        telegramLink?: string | null;
+      };
+    };
+  };
+}
+
+export interface ExternalDelivery {
+  id: string;
+  bookingId: string;
+  channel: DeliveryChannel;
+  status: ExternalDeliveryStatus;
+  deliveredAt: string | null;
+  deliveryNotes: string | null;
+  failureReason: string | null;
+  customerConfirmedAt: string | null;
+  customerConfirmationNote: string | null;
+  recordedBy: string;
+  createdAt: string;
+  updatedAt: string;
+  recordedByUser?: { id: string; fullName: string };
+  booking?: {
+    id: string;
+    bookingNumber: string;
+    bookingType: 'STANDARD' | 'CUSTOM';
+    status: string;
+    requestedDate: string;
+    requestedStartTime?: string | null;
+    location?: string | null;
+    service?: { id: string; name: string };
+    package?: { id: string; name: string } | null;
+    customer?: {
+      id: string;
+      telegramUsername?: string | null;
+      telegramLink?: string | null;
+      user?: {
+        id: string;
+        fullName: string;
+        email: string | null;
+        phone: string | null;
+        telegramUsername?: string | null;
+        telegramLink?: string | null;
+      };
+    };
+  };
 }
 
 export interface BookingSummary {
@@ -325,21 +569,38 @@ export interface BookingSummary {
   status: string;
   requestedDate: string;
   requestedStartTime: string | null;
+  durationMinutes?: number | null;
   location: string | null;
   customerRequirements: string | null;
+  internalNotes?: string | null;
   rejectionReason: string | null;
   rescheduleCancelNotes: string | null;
+  proposedDate?: string | null;
+  proposedStartTime?: string | null;
+  proposalNotes?: string | null;
+  proposedBy?: string | null;
+  proposedAt?: string | null;
   createdAt: string;
   service?: ServiceItem;
   package?: ServicePackage | null;
   customer?: {
     id: string;
-    user?: { id: string; fullName: string; email: string; phone: string | null };
+    telegramUsername?: string | null;
+    telegramLink?: string | null;
+    user?: {
+      id: string;
+      fullName: string;
+      email: string | null;
+      phone: string | null;
+      telegramUsername?: string | null;
+      telegramLink?: string | null;
+    };
   };
   quotations?: Quotation[];
+  statements?: BookingStatement[];
   contract?: Contract | null;
   invoices?: InvoiceSummary[];
-  photographyJob?: PhotographyJobSummary | null;
+  externalDelivery?: ExternalDelivery | null;
 }
 
 export interface FeedbackItem {
@@ -563,30 +824,75 @@ export interface ExpensesReportData {
   pagination: PaginationMeta;
 }
 
-export interface PhotographerPerformanceRow {
-  photographerProfileId: string;
-  fullName: string;
-  isActive: boolean;
-  specialization: string | null;
-  assignedJobs: number;
-  completedJobs: number;
-  activeJobs: number;
-  jobsRequiringRevisions: number;
-  totalRevisionRequests: number;
-  completionRate: number;
-}
-
-export interface PhotographersReportData {
+export interface DeliveriesReportData {
   dateRange: ReportDateRange;
   summary: {
-    totalPhotographers: number;
-    assignedJobs: number;
-    completedJobs: number;
-    activeJobs: number;
-    jobsRequiringRevisions: number;
-    overallCompletionRate: number;
+    totalDeliveries: number;
+    readyCount: number;
+    sentCount: number;
+    customerConfirmedCount: number;
+    failedCount: number;
+    retryingCount: number;
+    pendingCustomerConfirmationCount: number;
+    completionRate: number;
   };
-  photographers: PhotographerPerformanceRow[];
+  byChannel: Array<{ channel: string; count: number }>;
+  byStatus: Array<{ status: string; count: number }>;
+  items: ExternalDelivery[];
+  pagination: PaginationMeta;
+}
+
+export interface ServicesPopularityReportData {
+  dateRange: ReportDateRange;
+  currencyCode: string;
+  summary: {
+    totalServices: number;
+    totalBookings: number;
+    totalRevenue: string;
+  };
+  services: Array<{
+    serviceId: string;
+    serviceName: string;
+    isActive: boolean;
+    totalBookings: number;
+    completedBookings: number;
+    revenue: number;
+    revenueDecimal: string;
+  }>;
+  packages: Array<{
+    packageId: string;
+    packageName: string;
+    serviceName: string;
+    totalBookings: number;
+    price: string;
+    revenue: number;
+    revenueDecimal: string;
+  }>;
+}
+
+export interface CustomerHistoryReportData {
+  dateRange: ReportDateRange;
+  currencyCode: string;
+  summary: {
+    totalCustomers: number;
+    repeatCustomersCount: number;
+    totalLifetimeSpend: string;
+  };
+  customers: Array<{
+    customerId: string;
+    userId: string;
+    fullName: string;
+    phone: string | null;
+    email: string | null;
+    telegramUsername: string | null;
+    telegramLink: string | null;
+    totalBookings: number;
+    completedBookings: number;
+    totalPaidDecimal: string;
+    outstandingBalanceDecimal: string;
+    lastBookingDate: string | null;
+    joinedAt: string;
+  }>;
 }
 
 export interface CustomersReportData {
@@ -613,15 +919,15 @@ export interface OverviewReportData {
   financial: Pick<FinancialReportData, 'summary' | 'monthlyTrends'>;
   bookings: Omit<BookingsReportData, 'dateRange' | 'items' | 'pagination'>;
   expenses: Omit<ExpensesReportData, 'dateRange' | 'currencyCode' | 'items' | 'pagination'>;
-  photographers: Omit<PhotographersReportData, 'dateRange'>;
+  deliveries?: Omit<DeliveriesReportData, 'dateRange' | 'items' | 'pagination'>;
   customers: CustomersReportData;
 }
 
 export interface AuditLogActor {
   id: string;
   fullName: string;
-  email: string;
-  role: UserRole;
+  email: string | null;
+  role: UserRole | 'PHOTOGRAPHER';
 }
 
 export interface AuditLogItem {
@@ -648,8 +954,16 @@ export interface AuditLogsResponse extends PaginatedResult<AuditLogItem> {
 
 export interface PublicStudioSummary {
   studioName: string;
+  studioPhone: string | null;
+  studioEmail: string | null;
+  studioAddress: string | null;
   currencyCode: string;
   depositPercentage: number;
+  workingDays: number[];
+  workStartTime: string;
+  workEndTime: string;
+  defaultAppointmentDurationMinutes: number;
+  maxConcurrentBookings: number;
   includedRevisionRounds: number;
 }
 

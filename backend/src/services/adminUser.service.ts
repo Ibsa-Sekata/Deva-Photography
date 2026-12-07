@@ -1,6 +1,10 @@
 import { Prisma, UserRole } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { AppError } from '../utils/AppError';
+import {
+  normalizePhoneNumber,
+  normalizeTelegramUsername,
+} from '../utils/contact';
 import { hashPassword } from '../utils/crypto';
 import { toUserDto } from '../utils/serializer';
 import {
@@ -19,6 +23,11 @@ export async function listUsers(query: ListUsersQuery) {
         { fullName: { contains: query.search, mode: 'insensitive' } },
         { email: { contains: query.search, mode: 'insensitive' } },
         { phone: { contains: query.search, mode: 'insensitive' } },
+        {
+          customerProfile: {
+            telegramUsername: { contains: query.search.replace(/^@+/, ''), mode: 'insensitive' },
+          },
+        },
       ],
     }),
   };
@@ -71,13 +80,42 @@ export async function createUserByAdmin(input: {
   data: AdminCreateUserInput;
   ipAddress?: string;
 }) {
-  const existing = await prisma.user.findUnique({
-    where: { email: input.data.email },
-    select: { id: true },
-  });
+  const normalizedPhone = input.data.phone
+    ? normalizePhoneNumber(input.data.phone)
+    : null;
+  const normalizedTelegram = input.data.telegramUsername
+    ? normalizeTelegramUsername(input.data.telegramUsername)
+    : null;
+  const normalizedEmail = input.data.email
+    ? input.data.email.trim().toLowerCase()
+    : null;
 
-  if (existing) {
+  const [dupEmail, dupPhone, dupTelegram] = await Promise.all([
+    normalizedEmail
+      ? prisma.user.findUnique({ where: { email: normalizedEmail }, select: { id: true } })
+      : Promise.resolve(null),
+    normalizedPhone
+      ? prisma.user.findUnique({ where: { phone: normalizedPhone }, select: { id: true } })
+      : Promise.resolve(null),
+    normalizedTelegram
+      ? prisma.customerProfile.findFirst({
+          where: { telegramUsername: { equals: normalizedTelegram, mode: 'insensitive' } },
+          select: { id: true },
+        })
+      : Promise.resolve(null),
+  ]);
+
+  if (dupEmail) {
     throw AppError.conflict('An account with this email already exists.', 'EMAIL_ALREADY_EXISTS');
+  }
+  if (dupPhone) {
+    throw AppError.conflict('An account with this phone number already exists.', 'PHONE_ALREADY_EXISTS');
+  }
+  if (dupTelegram) {
+    throw AppError.conflict(
+      'A customer with this Telegram username already exists.',
+      'TELEGRAM_USERNAME_EXISTS'
+    );
   }
 
   const passwordHash = await hashPassword(input.data.password);
@@ -86,8 +124,8 @@ export async function createUserByAdmin(input: {
     const user = await tx.user.create({
       data: {
         fullName: input.data.fullName,
-        email: input.data.email,
-        phone: input.data.phone ?? null,
+        email: normalizedEmail,
+        phone: normalizedPhone,
         passwordHash,
         role: input.data.role,
         isActive: true,
@@ -96,18 +134,10 @@ export async function createUserByAdmin(input: {
         ...(input.data.role === UserRole.CUSTOMER && {
           customerProfile: {
             create: {
+              telegramUsername: normalizedTelegram,
               address: input.data.address ?? null,
-              preferredContactMethod: input.data.preferredContactMethod ?? null,
+              preferredContactMethod: input.data.preferredContactMethod ?? 'TELEGRAM',
               profileNotes: input.data.profileNotes ?? null,
-            },
-          },
-        }),
-        ...(input.data.role === UserRole.PHOTOGRAPHER && {
-          photographerProfile: {
-            create: {
-              specialization: input.data.specialization ?? null,
-              bio: input.data.bio ?? null,
-              availabilityNotes: input.data.availabilityNotes ?? null,
             },
           },
         }),
@@ -125,6 +155,8 @@ export async function createUserByAdmin(input: {
       entityId: user.id,
       newValues: {
         email: user.email,
+        phone: user.phone,
+        telegramUsername: normalizedTelegram,
         role: user.role,
         fullName: user.fullName,
       },
@@ -179,6 +211,70 @@ export async function updateUserByAdmin(input: {
   data: AdminUpdateUserInput;
   ipAddress?: string;
 }) {
+  const existingPrecheck = await prisma.user.findUnique({
+    where: { id: input.targetUserId },
+    include: { customerProfile: true },
+  });
+  if (!existingPrecheck) {
+    throw AppError.notFound('User not found.', 'USER_NOT_FOUND');
+  }
+
+  const normalizedPhone =
+    input.data.phone !== undefined
+      ? input.data.phone
+        ? normalizePhoneNumber(input.data.phone)
+        : null
+      : undefined;
+  const normalizedTelegram =
+    input.data.telegramUsername !== undefined
+      ? input.data.telegramUsername
+        ? normalizeTelegramUsername(input.data.telegramUsername)
+        : null
+      : undefined;
+  const normalizedEmail =
+    input.data.email !== undefined
+      ? input.data.email
+        ? input.data.email.trim().toLowerCase()
+        : null
+      : undefined;
+
+  if (normalizedPhone !== undefined && normalizedPhone !== null && normalizedPhone !== existingPrecheck.phone) {
+    const dupPhone = await prisma.user.findFirst({
+      where: { phone: normalizedPhone, id: { not: input.targetUserId } },
+      select: { id: true },
+    });
+    if (dupPhone) {
+      throw AppError.conflict('Another account already uses this phone number.', 'PHONE_ALREADY_EXISTS');
+    }
+  }
+
+  if (normalizedEmail !== undefined && normalizedEmail !== null && normalizedEmail !== existingPrecheck.email) {
+    const dupEmail = await prisma.user.findFirst({
+      where: { email: normalizedEmail, id: { not: input.targetUserId } },
+      select: { id: true },
+    });
+    if (dupEmail) {
+      throw AppError.conflict('Another account already uses this email address.', 'EMAIL_ALREADY_EXISTS');
+    }
+  }
+
+  if (
+    normalizedTelegram !== undefined &&
+    normalizedTelegram !== null &&
+    normalizedTelegram.toLowerCase() !== existingPrecheck.customerProfile?.telegramUsername?.toLowerCase()
+  ) {
+    const dupTelegram = await prisma.customerProfile.findFirst({
+      where: {
+        telegramUsername: { equals: normalizedTelegram, mode: 'insensitive' },
+        userId: { not: input.targetUserId },
+      },
+      select: { id: true },
+    });
+    if (dupTelegram) {
+      throw AppError.conflict('Another customer already uses this Telegram username.', 'TELEGRAM_USERNAME_EXISTS');
+    }
+  }
+
   const updated = await prisma.$transaction(async (tx) => {
     const existing = await tx.user.findUnique({
       where: { id: input.targetUserId },
@@ -196,14 +292,10 @@ export async function updateUserByAdmin(input: {
     await ensureAdminIntegrity(tx, existing, input.adminUserId, nextRole, existing.isActive);
 
     const hasCustomerFields =
+      normalizedTelegram !== undefined ||
       input.data.address !== undefined ||
       input.data.preferredContactMethod !== undefined ||
       input.data.profileNotes !== undefined;
-
-    const hasPhotographerFields =
-      input.data.specialization !== undefined ||
-      input.data.bio !== undefined ||
-      input.data.availabilityNotes !== undefined;
 
     const roleChanged = nextRole !== existing.role;
 
@@ -211,7 +303,8 @@ export async function updateUserByAdmin(input: {
       where: { id: input.targetUserId },
       data: {
         ...(input.data.fullName !== undefined && { fullName: input.data.fullName }),
-        ...(input.data.phone !== undefined && { phone: input.data.phone }),
+        ...(normalizedEmail !== undefined && { email: normalizedEmail }),
+        ...(normalizedPhone !== undefined && { phone: normalizedPhone }),
         ...(input.data.role !== undefined && { role: input.data.role }),
         ...(input.data.mustChangePassword !== undefined && {
           mustChangePassword: input.data.mustChangePassword,
@@ -222,38 +315,21 @@ export async function updateUserByAdmin(input: {
             customerProfile: {
               upsert: {
                 create: {
+                  telegramUsername: normalizedTelegram ?? null,
                   address: input.data.address ?? null,
-                  preferredContactMethod: input.data.preferredContactMethod ?? null,
+                  preferredContactMethod: input.data.preferredContactMethod ?? 'TELEGRAM',
                   profileNotes: input.data.profileNotes ?? null,
                 },
                 update: {
+                  ...(normalizedTelegram !== undefined && {
+                    telegramUsername: normalizedTelegram,
+                  }),
                   ...(input.data.address !== undefined && { address: input.data.address }),
                   ...(input.data.preferredContactMethod !== undefined && {
                     preferredContactMethod: input.data.preferredContactMethod,
                   }),
                   ...(input.data.profileNotes !== undefined && {
                     profileNotes: input.data.profileNotes,
-                  }),
-                },
-              },
-            },
-          }),
-        ...(nextRole === UserRole.PHOTOGRAPHER &&
-          (hasPhotographerFields || !existing.photographerProfile) && {
-            photographerProfile: {
-              upsert: {
-                create: {
-                  specialization: input.data.specialization ?? null,
-                  bio: input.data.bio ?? null,
-                  availabilityNotes: input.data.availabilityNotes ?? null,
-                },
-                update: {
-                  ...(input.data.specialization !== undefined && {
-                    specialization: input.data.specialization,
-                  }),
-                  ...(input.data.bio !== undefined && { bio: input.data.bio }),
-                  ...(input.data.availabilityNotes !== undefined && {
-                    availabilityNotes: input.data.availabilityNotes,
                   }),
                 },
               },
@@ -274,9 +350,13 @@ export async function updateUserByAdmin(input: {
       oldValues: {
         fullName: existing.fullName,
         phone: existing.phone,
+        telegramUsername: existing.customerProfile?.telegramUsername ?? null,
         role: existing.role,
       },
-      newValues: input.data,
+      newValues: {
+        ...input.data,
+        ...(normalizedTelegram !== undefined && { telegramUsername: normalizedTelegram }),
+      },
       ipAddress: input.ipAddress,
       tx,
     });

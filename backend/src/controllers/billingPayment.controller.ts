@@ -92,6 +92,14 @@ export const listAdminPayments = asyncHandler(async (req: Request, res: Response
   res.status(200).json({ success: true, data: result });
 });
 
+export const listMyPayments = asyncHandler(async (req: Request, res: Response) => {
+  const result = await billingService.listCustomerPayments(
+    req.user!.userId,
+    req.query as unknown as ListAdminPaymentsQuery
+  );
+  res.status(200).json({ success: true, data: result });
+});
+
 export const verifyPayment = asyncHandler(async (req: Request, res: Response) => {
   const paymentId = req.params.id as unknown as bigint;
   const result = await billingService.verifyPaymentByAdmin({

@@ -30,23 +30,15 @@ function resolveNotificationTarget(
     const map: Record<string, string> = {
       bookings: '/admin/bookings',
       quotations: '/admin/quotations',
+      booking_statements: '/admin/statements',
+      statements: '/admin/statements',
       contracts: '/admin/contracts',
       invoices: '/admin/invoices',
       payments: '/admin/payments',
-      photography_jobs: '/admin/jobs',
-      galleries: '/admin/galleries',
+      external_deliveries: '/admin/deliveries',
+      deliveries: '/admin/deliveries',
       feedback: '/admin/feedback',
-      users: '/admin/users',
-    };
-    return map[relatedEntityType] ?? null;
-  }
-
-  if (role === 'PHOTOGRAPHER') {
-    const map: Record<string, string> = {
-      photography_jobs: '/photographer/jobs',
-      galleries: '/photographer/uploads',
-      revision_requests: '/photographer/uploads',
-      bookings: '/photographer/jobs',
+      users: '/admin/customers',
     };
     return map[relatedEntityType] ?? null;
   }
@@ -54,11 +46,13 @@ function resolveNotificationTarget(
   const customerMap: Record<string, string> = {
     bookings: '/customer/bookings',
     quotations: '/customer/bookings',
+    booking_statements: '/customer/statements',
+    statements: '/customer/statements',
     contracts: '/customer/bookings',
     invoices: '/customer/invoices',
-    payments: '/customer/invoices',
-    photography_jobs: '/customer/galleries',
-    galleries: '/customer/galleries',
+    payments: '/customer/payments',
+    external_deliveries: '/customer/deliveries',
+    deliveries: '/customer/deliveries',
     feedback: '/customer/feedback',
   };
   return customerMap[relatedEntityType] ?? null;

@@ -3,34 +3,39 @@ import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   BarChart3,
-  Briefcase,
+  CalendarClock,
   CalendarDays,
   Camera,
   CheckCircle2,
-  Images,
+  Clock,
+  FileSpreadsheet,
   Landmark,
   Loader2,
   Package,
-  PieChart,
   Receipt,
+  Send,
   Settings,
   ShieldCheck,
   Sparkles,
   Star,
+  TrendingUp,
   Users,
+  Wallet,
   Zap,
 } from 'lucide-react';
 import StarRating from '../../components/common/StarRating';
 import StatusBadge from '../../components/common/StatusBadge';
+import TelegramContactBadge from '../../components/common/TelegramContactBadge';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { notifyNavigationLoadError } from '../../services/api';
 import { fetchAdminOverviewData } from '../../services/dashboard.service';
 import type {
   BookingSummary,
   ExpenseStats,
+  ExternalDelivery,
   FeedbackStats,
+  OverviewReportData,
   PaymentSummary,
-  PhotographyJobSummary,
   ServiceItem,
   StudioBankAccount,
   StudioSettings,
@@ -44,7 +49,9 @@ interface AdminOverviewState {
   totalBookings: number;
   pendingPayments: PaymentSummary[];
   totalPendingPayments: number;
-  jobs: PhotographyJobSummary[];
+  recentDeliveries: ExternalDelivery[];
+  todayAppointments: BookingSummary[];
+  overview: OverviewReportData | null;
   settings: StudioSettings | null;
   bankAccounts: StudioBankAccount[];
   feedbackStats: FeedbackStats | null;
@@ -55,34 +62,17 @@ const CARD_CLASS =
   'rounded-xl border border-slate-200/80 bg-white shadow-[0_2px_10px_-3px_rgba(15,23,42,0.06)]';
 
 const QUICK_NAV_ITEMS = [
-  { label: 'Users', to: '/admin/users', icon: Users },
-  { label: 'Services', to: '/admin/services', icon: Sparkles },
-  { label: 'Packages', to: '/admin/packages', icon: Package },
+  { label: 'Calendar', to: '/admin/appointments', icon: CalendarClock },
   { label: 'Bookings', to: '/admin/bookings', icon: CalendarDays },
+  { label: 'Customers', to: '/admin/customers', icon: Users },
+  { label: 'Statements', to: '/admin/statements', icon: FileSpreadsheet },
+  { label: 'Invoices', to: '/admin/invoices', icon: Sparkles },
   { label: 'Payments', to: '/admin/payments', icon: Receipt },
-  { label: 'Jobs', to: '/admin/jobs', icon: Camera },
-  { label: 'Galleries', to: '/admin/galleries', icon: Images },
+  { label: 'Deliveries', to: '/admin/deliveries', icon: Send },
+  { label: 'Services', to: '/admin/services', icon: Package },
   { label: 'Reports', to: '/admin/reports', icon: BarChart3 },
   { label: 'Settings', to: '/admin/settings', icon: Settings },
 ];
-
-function KpiSparkAccent({ color = '#D4962A' }: { color?: string }) {
-  return (
-    <svg
-      viewBox="0 0 64 24"
-      fill="none"
-      aria-hidden="true"
-      className="h-5 w-14 shrink-0 opacity-60"
-    >
-      <path
-        d="M2 20 C 12 20, 14 13, 22 14 C 30 15, 34 7, 42 11 C 50 15, 54 5, 62 4"
-        stroke={color}
-        strokeWidth="1.75"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
 
 export default function AdminDashboardPage() {
   const [data, setData] = useState<AdminOverviewState | null>(null);
@@ -106,29 +96,43 @@ export default function AdminDashboardPage() {
     };
   }, []);
 
-  const activeJobsCount =
-    data?.jobs.filter((j) => j.status !== 'COMPLETED' && j.status !== 'CANCELLED').length ?? 0;
-  const activeServicesCount = data?.services.filter((s) => s.isActive).length ?? 0;
+  const currency = data?.overview?.currencyCode ?? data?.settings?.currencyCode ?? 'ETB';
+  const fin = data?.overview?.financial.summary;
+  const totalRevenue = Number(fin?.totalApprovedPayments ?? 0);
+  const totalActiveExpenses = Number(
+    fin?.totalActiveExpenses ?? data?.expenseStats?.totalActiveAmount ?? 0
+  );
+  const netCashFlow = Number(fin?.netCashFlow ?? totalRevenue - totalActiveExpenses);
+  const outstandingBalance = Number(fin?.outstandingBalance ?? 0);
 
-  const expenseCurrency = data?.expenseStats?.currencyCode ?? data?.settings?.currencyCode ?? 'ETB';
-  const totalActiveExpenses = Number(data?.expenseStats?.totalActiveAmount ?? 0);
-  const currentMonthExpenses = Number(data?.expenseStats?.currentMonthAmount ?? 0);
-  const expenseRatio =
-    totalActiveExpenses > 0
-      ? Math.min(100, Math.round((currentMonthExpenses / totalActiveExpenses) * 100))
-      : 0;
-  const ringCircumference = 2 * Math.PI * 18;
-  const ringOffset = ringCircumference * (1 - expenseRatio / 100);
+  const byStatusMap = new Map(
+    (data?.overview?.bookings.byStatus ?? []).map((item) => [item.status, item.count])
+  );
+  const pendingApprovalCount = byStatusMap.get('PENDING_APPROVAL') ?? 0;
+  const confirmedBookingsCount = byStatusMap.get('CONFIRMED') ?? 0;
 
   return (
     <DashboardLayout>
-      <div className="space-y-3">
-        {/* Compact Dashboard Heading */}
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900 leading-tight">
-            Dashboard
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">Studio overview</p>
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-bold tracking-tight text-slate-900 leading-tight">
+              Studio Executive Overview
+            </h1>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Bookings, appointments calendar, Telegram deliveries, and financial health
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/admin/appointments" className="studio-btn-outline text-xs py-1.5 px-3">
+              <CalendarClock className="h-3.5 w-3.5" />
+              View Calendar
+            </Link>
+            <Link to="/admin/deliveries" className="studio-btn-gold text-xs py-1.5 px-3">
+              <Send className="h-3.5 w-3.5" />
+              Manage Deliveries
+            </Link>
+          </div>
         </div>
 
         {loading ? (
@@ -138,485 +142,340 @@ export default function AdminDashboardPage() {
           </div>
         ) : (
           <>
-            {/* 6 Compact KPI Cards in One Horizontal Desktop Row */}
+            {/* Top 6 KPI Cards */}
             <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
-              {/* 1. Total Bookings */}
-              <div className={`${CARD_CLASS} flex flex-col justify-between px-3.5 py-3 transition hover:border-brand-300/80`}>
+              <div className={`${CARD_CLASS} flex flex-col justify-between px-3.5 py-3`}>
                 <div className="flex items-center gap-2">
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-brand-200/70 bg-brand-50 text-brand-600">
                     <CalendarDays className="h-3.5 w-3.5" />
                   </span>
-                  <span className="text-[11px] font-semibold text-slate-700 leading-tight">
-                    Total Bookings
-                  </span>
+                  <span className="text-[11px] font-semibold text-slate-700">Total Bookings</span>
                 </div>
-                <div className="mt-2 flex items-end justify-between gap-2">
-                  <span className="text-2xl font-bold tracking-tight text-slate-900 leading-none">
-                    {data?.totalBookings ?? 0}
-                  </span>
-                  <KpiSparkAccent />
-                </div>
-                <p className="mt-1.5 truncate text-[10px] font-medium text-slate-500">
-                  {data?.bookings.length ?? 0} recent requests
+                <p className="mt-2 text-2xl font-bold text-slate-900">{data?.totalBookings ?? 0}</p>
+                <p className="mt-1 text-[10px] text-slate-500">
+                  {pendingApprovalCount} pending · {confirmedBookingsCount} confirmed
                 </p>
               </div>
 
-              {/* 2. Active Services */}
-              <div className={`${CARD_CLASS} flex flex-col justify-between px-3.5 py-3 transition hover:border-brand-300/80`}>
+              <div className={`${CARD_CLASS} flex flex-col justify-between px-3.5 py-3`}>
                 <div className="flex items-center gap-2">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-brand-200/70 bg-brand-50 text-brand-600">
-                    <Sparkles className="h-3.5 w-3.5" />
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-200/70 bg-amber-50 text-amber-600">
+                    <Clock className="h-3.5 w-3.5" />
                   </span>
-                  <span className="text-[11px] font-semibold text-slate-700 leading-tight">
-                    Active Services
-                  </span>
+                  <span className="text-[11px] font-semibold text-slate-700">Today&apos;s Sessions</span>
                 </div>
-                <div className="mt-2 flex items-end justify-between gap-2">
-                  <span className="text-2xl font-bold tracking-tight text-slate-900 leading-none">
-                    {activeServicesCount}
-                  </span>
-                  <KpiSparkAccent />
-                </div>
+                <p className="mt-2 text-2xl font-bold text-slate-900">
+                  {data?.todayAppointments.length ?? 0}
+                </p>
                 <Link
-                  to="/admin/services"
-                  className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-medium text-slate-600 hover:text-brand-600 transition"
+                  to="/admin/appointments"
+                  className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-brand-600 hover:underline"
                 >
-                  View Services
-                  <ArrowRight className="h-2.5 w-2.5" />
+                  Open Calendar <ArrowRight className="h-2.5 w-2.5" />
                 </Link>
               </div>
 
-              {/* 3. User Accounts */}
-              <div className={`${CARD_CLASS} flex flex-col justify-between px-3.5 py-3 transition hover:border-brand-300/80`}>
+              <div className={`${CARD_CLASS} flex flex-col justify-between px-3.5 py-3`}>
                 <div className="flex items-center gap-2">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-brand-200/70 bg-brand-50 text-brand-600">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-sky-200/70 bg-sky-50 text-sky-600">
                     <Users className="h-3.5 w-3.5" />
                   </span>
-                  <span className="text-[11px] font-semibold text-slate-700 leading-tight">
-                    User Accounts
-                  </span>
+                  <span className="text-[11px] font-semibold text-slate-700">Total Customers</span>
                 </div>
-                <div className="mt-2 flex items-end justify-between gap-2">
-                  <span className="text-2xl font-bold tracking-tight text-slate-900 leading-none">
-                    {data?.totalUsers ?? 0}
-                  </span>
-                  <KpiSparkAccent />
-                </div>
-                <p className="mt-1.5 truncate text-[10px] text-slate-500">
-                  Admin, Photographers &amp; Customers
-                </p>
+                <p className="mt-2 text-2xl font-bold text-slate-900">{data?.totalCustomers ?? 0}</p>
+                <Link
+                  to="/admin/customers"
+                  className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-brand-600 hover:underline"
+                >
+                  Customer Directory <ArrowRight className="h-2.5 w-2.5" />
+                </Link>
               </div>
 
-              {/* 4. Pending Receipt Reviews */}
-              <div className={`${CARD_CLASS} flex flex-col justify-between px-3.5 py-3 transition hover:border-brand-300/80`}>
+              <div className={`${CARD_CLASS} flex flex-col justify-between px-3.5 py-3`}>
                 <div className="flex items-center gap-2">
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-emerald-200/70 bg-emerald-50 text-emerald-600">
                     <CheckCircle2 className="h-3.5 w-3.5" />
                   </span>
-                  <span className="text-[11px] font-semibold text-slate-700 leading-tight">
-                    Pending Receipt Reviews
-                  </span>
+                  <span className="text-[11px] font-semibold text-slate-700">Receipt Queue</span>
                 </div>
-                <div className="mt-2 flex items-end justify-between gap-2">
-                  <span className="text-2xl font-bold tracking-tight text-slate-900 leading-none">
-                    {data?.totalPendingPayments ?? 0}
+                <p className="mt-2 text-2xl font-bold text-slate-900">
+                  {data?.totalPendingPayments ?? 0}
+                </p>
+                <Link
+                  to="/admin/payments"
+                  className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-brand-600 hover:underline"
+                >
+                  Verify Transfers <ArrowRight className="h-2.5 w-2.5" />
+                </Link>
+              </div>
+
+              <div className={`${CARD_CLASS} flex flex-col justify-between px-3.5 py-3`}>
+                <div className="flex items-center gap-2">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-emerald-200/70 bg-emerald-50 text-emerald-700">
+                    <TrendingUp className="h-3.5 w-3.5" />
                   </span>
-                  <KpiSparkAccent />
+                  <span className="text-[11px] font-semibold text-slate-700">Verified Revenue</span>
                 </div>
-                <p className="mt-1.5 truncate text-[10px] text-slate-500">
-                  Awaiting manual bank verification
+                <p className="mt-2 text-lg font-bold text-slate-900">
+                  {currency} {totalRevenue.toLocaleString()}
+                </p>
+                <p className="mt-1 text-[10px] text-slate-500">
+                  Due: {currency} {outstandingBalance.toLocaleString()}
                 </p>
               </div>
 
-              {/* 5. Active Jobs */}
-              <div className={`${CARD_CLASS} flex flex-col justify-between px-3.5 py-3 transition hover:border-brand-300/80`}>
+              <div className={`${CARD_CLASS} flex flex-col justify-between px-3.5 py-3`}>
                 <div className="flex items-center gap-2">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-brand-200/70 bg-brand-50 text-brand-600">
-                    <Briefcase className="h-3.5 w-3.5" />
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-brand-200/70 bg-brand-50 text-brand-700">
+                    <Wallet className="h-3.5 w-3.5" />
                   </span>
-                  <span className="text-[11px] font-semibold text-slate-700 leading-tight">
-                    Active Jobs
-                  </span>
+                  <span className="text-[11px] font-semibold text-slate-700">Net Cash Flow</span>
                 </div>
-                <div className="mt-2 flex items-end justify-between gap-2">
-                  <span className="text-2xl font-bold tracking-tight text-slate-900 leading-none">
-                    {activeJobsCount}
-                  </span>
-                  <KpiSparkAccent />
-                </div>
-                <p className="mt-1.5 truncate text-[10px] text-slate-500">
-                  {data?.jobs.length ?? 0} total jobs
+                <p
+                  className={`mt-2 text-lg font-bold ${
+                    netCashFlow >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                  }`}
+                >
+                  {currency} {netCashFlow.toLocaleString()}
                 </p>
-              </div>
-
-              {/* 6. Total Customers */}
-              <div className={`${CARD_CLASS} flex flex-col justify-between px-3.5 py-3 transition hover:border-brand-300/80`}>
-                <div className="flex items-center gap-2">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-brand-200/70 bg-brand-50 text-brand-600">
-                    <Users className="h-3.5 w-3.5" />
-                  </span>
-                  <span className="text-[11px] font-semibold text-slate-700 leading-tight">
-                    Total Customers
-                  </span>
-                </div>
-                <div className="mt-2 flex items-end justify-between gap-2">
-                  <span className="text-2xl font-bold tracking-tight text-slate-900 leading-none">
-                    {data?.totalCustomers ?? 0}
-                  </span>
-                  <KpiSparkAccent />
-                </div>
-                <p className="mt-1.5 truncate text-[10px] text-slate-500">
-                  Registered customers
+                <p className="mt-1 text-[10px] text-slate-500">
+                  Expenses: {currency} {totalActiveExpenses.toLocaleString()}
                 </p>
               </div>
             </section>
 
-            {/* Middle 3 Equal-Width Panels */}
+            {/* Middle 3 Panels */}
             <section className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-              {/* LEFT: Recent Bookings */}
+              {/* LEFT: Recent Bookings with Telegram contact */}
               <div className={`${CARD_CLASS} flex flex-col p-3.5`}>
                 <div className="mb-2.5 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-brand-200/70 bg-brand-50 text-brand-600">
                       <CalendarDays className="h-3.5 w-3.5" />
                     </span>
-                    <h2 className="truncate text-sm font-bold text-slate-900">
-                      Recent Bookings
-                    </h2>
+                    <h2 className="truncate text-sm font-bold text-slate-900">Recent Bookings</h2>
                   </div>
                   <Link
                     to="/admin/bookings"
-                    className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700 transition"
+                    className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700"
                   >
-                    View All
-                    <ArrowRight className="h-3 w-3" />
+                    View All <ArrowRight className="h-3 w-3" />
                   </Link>
                 </div>
 
                 {!data || data.bookings.length === 0 ? (
                   <div className="flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/50 p-4 text-center">
-                    <CalendarDays className="h-6 w-6 text-slate-300" />
-                    <p className="mt-1.5 text-xs font-semibold text-slate-700">
-                      No bookings yet
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-slate-500">
-                      Requests will appear here once submitted.
-                    </p>
+                    <Camera className="h-6 w-6 text-slate-300" />
+                    <p className="mt-1.5 text-xs font-semibold text-slate-700">No bookings yet</p>
                   </div>
                 ) : (
                   <div className="divide-y divide-slate-100">
-                    {data.bookings.slice(0, 3).map((booking) => (
-                      <div
-                        key={booking.id}
-                        className="flex items-center justify-between gap-2.5 py-2 first:pt-0.5 last:pb-0.5"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-brand-200/60 bg-brand-50/80 text-brand-600">
-                            <Camera className="h-3.5 w-3.5" />
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate text-xs font-bold text-slate-900">
-                              {booking.bookingNumber}
-                            </p>
-                            <p className="truncate text-[11px] text-slate-500">
-                              {booking.customer?.user?.fullName ?? 'Customer'} •{' '}
-                              {new Date(booking.requestedDate).toLocaleDateString()}
-                            </p>
-                            <p className="truncate text-[11px] text-slate-600">
-                              {booking.service?.name ?? 'Photography Service'}
-                            </p>
-                          </div>
+                    {data.bookings.slice(0, 4).map((booking) => (
+                      <div key={booking.id} className="flex items-start justify-between gap-2 py-2">
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="truncate text-xs font-bold text-slate-900">
+                            {booking.bookingNumber} · {booking.service?.name ?? 'Studio Service'}
+                          </p>
+                          <p className="truncate text-[11px] text-slate-500">
+                            {booking.customer?.user?.fullName ?? 'Customer'} •{' '}
+                            {new Date(booking.requestedDate).toLocaleDateString()}
+                          </p>
+                          <TelegramContactBadge
+                            compact
+                            showMissingText={false}
+                            username={
+                              booking.customer?.user?.telegramUsername ??
+                              booking.customer?.telegramUsername
+                            }
+                            telegramLink={
+                              booking.customer?.user?.telegramLink ??
+                              booking.customer?.telegramLink
+                            }
+                          />
                         </div>
-                        <div className="shrink-0">
-                          <StatusBadge status={booking.status} />
-                        </div>
+                        <StatusBadge status={booking.status} />
                       </div>
                     ))}
                   </div>
                 )}
               </div>
 
-              {/* CENTER: Studio Policies */}
-              <div className={`${CARD_CLASS} flex flex-col p-3.5`}>
-                <div className="mb-2.5 flex items-center gap-2">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-brand-200/70 bg-brand-50 text-brand-600">
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                  </span>
-                  <h2 className="text-sm font-bold text-slate-900">Studio Policies</h2>
-                </div>
-
-                <dl className="divide-y divide-slate-100 text-xs">
-                  <div className="flex items-center justify-between py-1.5">
-                    <dt className="text-slate-600">Currency</dt>
-                    <dd className="font-semibold text-slate-900">
-                      {data?.settings?.currencyCode ?? 'ETB'}
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between py-1.5">
-                    <dt className="text-slate-600">Required Deposit</dt>
-                    <dd className="font-semibold text-slate-900">
-                      {data?.settings?.depositPercentage ?? 30}%
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between py-1.5">
-                    <dt className="text-slate-600">Revision Rounds</dt>
-                    <dd className="font-semibold text-slate-900">
-                      {data?.settings?.includedRevisionRounds ?? 2} included
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between py-1.5">
-                    <dt className="text-slate-600">Max Receipt Size</dt>
-                    <dd className="font-semibold text-slate-900">
-                      {data?.settings?.maxReceiptSizeMb ?? 10} MB
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between py-1.5">
-                    <dt className="text-slate-600">Review Target</dt>
-                    <dd className="font-semibold text-slate-900">
-                      {data?.settings?.paymentReviewTargetHours ?? 24}h
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-
-              {/* RIGHT: Studio Bank Accounts */}
+              {/* CENTER: Recent Deliveries & Studio Schedule */}
               <div className={`${CARD_CLASS} flex flex-col p-3.5`}>
                 <div className="mb-2.5 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-brand-200/70 bg-brand-50 text-brand-600">
-                      <Landmark className="h-3.5 w-3.5" />
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-sky-200/70 bg-sky-50 text-sky-600">
+                      <Send className="h-3.5 w-3.5" />
                     </span>
                     <h2 className="truncate text-sm font-bold text-slate-900">
-                      Studio Bank Accounts ({data?.bankAccounts.length ?? 0})
+                      External Photo Deliveries
                     </h2>
                   </div>
                   <Link
-                    to="/admin/bank-accounts"
-                    className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700 transition"
+                    to="/admin/deliveries"
+                    className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700"
                   >
-                    View All
-                    <ArrowRight className="h-3 w-3" />
+                    Track All <ArrowRight className="h-3 w-3" />
                   </Link>
                 </div>
 
-                {!data || data.bankAccounts.length === 0 ? (
+                {!data || data.recentDeliveries.length === 0 ? (
                   <div className="flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/50 p-4 text-center">
-                    <Landmark className="h-6 w-6 text-slate-300" />
+                    <Send className="h-6 w-6 text-slate-300" />
                     <p className="mt-1.5 text-xs font-semibold text-slate-700">
-                      No bank accounts configured
+                      No delivery records yet
                     </p>
                     <p className="mt-0.5 text-[11px] text-slate-500">
-                      Add one so customers see transfer instructions.
+                      Record Telegram/social delivery status once photos are sent.
                     </p>
                   </div>
                 ) : (
                   <div className="divide-y divide-slate-100">
-                    {data.bankAccounts.slice(0, 2).map((acc) => (
-                      <div
-                        key={acc.id}
-                        className="flex items-center justify-between gap-2.5 py-2.5 first:pt-1 last:pb-1"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-brand-200/60 bg-brand-50/80 text-brand-600">
-                            <Landmark className="h-3.5 w-3.5" />
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate text-xs font-bold text-slate-900">
-                              {acc.bankName}
-                            </p>
-                            <p className="truncate text-[11px] text-slate-500">
-                              {acc.accountNumber}
-                            </p>
-                          </div>
+                    {data.recentDeliveries.slice(0, 4).map((d) => (
+                      <div key={d.id} className="flex items-start justify-between gap-2 py-2">
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="truncate text-xs font-bold text-slate-900">
+                            {d.booking?.bookingNumber ?? 'Booking'} · {d.channel}
+                          </p>
+                          <p className="truncate text-[11px] text-slate-500">
+                            {d.booking?.customer?.user?.fullName ?? 'Customer'}
+                          </p>
+                          <TelegramContactBadge
+                            compact
+                            showMissingText={false}
+                            username={
+                              d.booking?.customer?.user?.telegramUsername ??
+                              d.booking?.customer?.telegramUsername
+                            }
+                            telegramLink={
+                              d.booking?.customer?.user?.telegramLink ??
+                              d.booking?.customer?.telegramLink
+                            }
+                          />
                         </div>
-                        <div className="shrink-0">
-                          <StatusBadge status={acc.isActive ? 'ACTIVE' : 'INACTIVE'} />
-                        </div>
+                        <StatusBadge status={d.status} />
                       </div>
                     ))}
                   </div>
                 )}
               </div>
-            </section>
 
-            {/* Lower 2 Compact Panels */}
-            <section className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-              {/* LEFT: Customer Feedback Summary */}
-              <div className={`${CARD_CLASS} flex flex-col justify-between p-3.5`}>
-                <div className="mb-2.5 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-brand-200/70 bg-brand-50 text-brand-600">
-                      <Star className="h-3.5 w-3.5 fill-brand-500 text-brand-500" />
-                    </span>
-                    <h2 className="truncate text-sm font-bold text-slate-900">
-                      Customer Feedback Summary
-                    </h2>
-                  </div>
-                  <Link
-                    to="/admin/feedback"
-                    className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700 transition"
-                  >
-                    Manage Feedback
-                    <ArrowRight className="h-3 w-3" />
-                  </Link>
-                </div>
-
-                {data?.feedbackStats && data.feedbackStats.totalCount > 0 ? (
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    <div className="rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2">
-                      <p className="text-[10px] font-medium text-slate-500">Average Rating</p>
-                      <div className="mt-1 flex items-center gap-1.5">
-                        <span className="text-base font-bold text-slate-900">
-                          {data.feedbackStats.averageRating !== null
-                            ? data.feedbackStats.averageRating.toFixed(2)
-                            : '—'}
-                        </span>
-                        {data.feedbackStats.averageRating !== null && (
-                          <StarRating
-                            value={Math.round(data.feedbackStats.averageRating)}
-                            readOnly
-                            size="sm"
-                          />
-                        )}
-                      </div>
+              {/* RIGHT: Studio Policies & Bank Accounts */}
+              <div className={`${CARD_CLASS} flex flex-col p-3.5 space-y-3`}>
+                <div>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-brand-200/70 bg-brand-50 text-brand-600">
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                      </span>
+                      <h2 className="text-sm font-bold text-slate-900">Studio Schedule & Rules</h2>
                     </div>
-                    <div className="rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2">
-                      <p className="text-[10px] font-medium text-slate-500">Visible Reviews</p>
-                      <p className="mt-1 text-base font-bold text-slate-900">
-                        {data.feedbackStats.visibleCount}
-                      </p>
-                    </div>
-                    <div className="rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2">
-                      <p className="text-[10px] font-medium text-slate-500">Pending Review</p>
-                      <p className="mt-1 text-base font-bold text-brand-600">
-                        {data.feedbackStats.pendingReviewCount}
-                      </p>
-                    </div>
-                    <div className="rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2">
-                      <p className="text-[10px] font-medium text-slate-500">Total Reviews</p>
-                      <p className="mt-1 text-base font-bold text-slate-800">
-                        {data.feedbackStats.totalCount}
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex flex-1 items-center justify-center gap-4 py-2 text-left sm:justify-start sm:px-3">
-                    <Star className="h-9 w-9 shrink-0 text-slate-300" strokeWidth={1.5} />
-                    <div>
-                      <p className="text-xs font-semibold text-slate-800">
-                        No customer feedback submitted yet.
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-slate-500">
-                        Reviews will appear here once customers rate completed bookings.
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* RIGHT: Studio Expenses Overview */}
-              <div className={`${CARD_CLASS} flex flex-col justify-between p-3.5`}>
-                <div className="mb-2.5 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-brand-200/70 bg-brand-50 text-brand-600">
-                      <PieChart className="h-3.5 w-3.5" />
-                    </span>
-                    <h2 className="truncate text-sm font-bold text-slate-900">
-                      Studio Expenses Overview
-                    </h2>
-                  </div>
-                  <Link
-                    to="/admin/expenses"
-                    className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700 transition"
-                  >
-                    Manage Expenses
-                    <ArrowRight className="h-3 w-3" />
-                  </Link>
-                </div>
-
-                {data?.expenseStats ? (
-                  <div className="grid grid-cols-3 items-center gap-3">
-                    <div>
-                      <p className="text-lg font-bold tracking-tight text-slate-900 leading-tight">
-                        {expenseCurrency} {totalActiveExpenses.toLocaleString()}
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-slate-500">
-                        Total Active Expenses
-                      </p>
-                      <p className="text-[10px] text-slate-400">
-                        {data.expenseStats.totalActiveCount} active entries
-                      </p>
-                    </div>
-
-                    <div>
-                      <p className="text-lg font-bold tracking-tight text-slate-900 leading-tight">
-                        {expenseCurrency} {currentMonthExpenses.toLocaleString()}
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-slate-500">Current Month</p>
-                      {data.expenseStats.categoryBreakdown.length > 0 && (
-                        <p className="truncate text-[10px] text-slate-400">
-                          Top: {data.expenseStats.categoryBreakdown[0].category}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="flex flex-col items-center justify-center text-center">
-                      <div className="relative flex h-11 w-11 items-center justify-center">
-                        <svg viewBox="0 0 44 44" className="h-11 w-11 -rotate-90">
-                          <circle
-                            cx="22"
-                            cy="22"
-                            r="18"
-                            fill="none"
-                            stroke="#F5EAD3"
-                            strokeWidth="6"
-                          />
-                          {expenseRatio > 0 && (
-                            <circle
-                              cx="22"
-                              cy="22"
-                              r="18"
-                              fill="none"
-                              stroke="#D4962A"
-                              strokeWidth="6"
-                              strokeDasharray={ringCircumference}
-                              strokeDashoffset={ringOffset}
-                              strokeLinecap="round"
-                            />
-                          )}
-                        </svg>
-                      </div>
-                      <p className="mt-1 text-[10px] text-slate-500">
-                        {data.expenseStats.currentMonthCount} entries this month
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  <p className="py-2 text-xs text-slate-500">No expense data available.</p>
-                )}
-              </div>
-            </section>
-
-            {/* Bottom Compact Quick Navigation */}
-            <section className={`${CARD_CLASS} flex flex-wrap items-center gap-2 px-3.5 py-2.5`}>
-              <span className="inline-flex items-center gap-1.5 pr-1 text-xs font-bold text-slate-800 shrink-0">
-                <Zap className="h-3.5 w-3.5 text-brand-500" />
-                Quick Navigation
-              </span>
-              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                {QUICK_NAV_ITEMS.map((item) => {
-                  const Icon = item.icon;
-                  return (
                     <Link
-                      key={item.to}
-                      to={item.to}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-slate-50/70 px-3 py-1 text-xs font-medium text-slate-700 transition hover:border-brand-300 hover:bg-brand-50/60 hover:text-slate-900"
+                      to="/admin/settings"
+                      className="text-xs font-medium text-brand-600 hover:underline"
                     >
-                      <Icon className="h-3.5 w-3.5 text-brand-600 shrink-0" />
-                      <span>{item.label}</span>
+                      Configure
                     </Link>
-                  );
-                })}
+                  </div>
+                  <dl className="divide-y divide-slate-100 text-xs">
+                    <div className="flex justify-between py-1">
+                      <dt className="text-slate-600">Hours</dt>
+                      <dd className="font-semibold text-slate-900">
+                        {data?.settings?.workStartTime ?? '09:00'} –{' '}
+                        {data?.settings?.workEndTime ?? '18:00'}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between py-1">
+                      <dt className="text-slate-600">Default Duration</dt>
+                      <dd className="font-semibold text-slate-900">
+                        {data?.settings?.defaultAppointmentDurationMinutes ?? 60} mins
+                      </dd>
+                    </div>
+                    <div className="flex justify-between py-1">
+                      <dt className="text-slate-600">Required Deposit</dt>
+                      <dd className="font-semibold text-slate-900">
+                        {data?.settings?.depositPercentage ?? 30}% ({currency})
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <div className="border-t border-slate-100 pt-2.5">
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                      <Landmark className="h-3.5 w-3.5 text-brand-600" />
+                      Bank Accounts ({data?.bankAccounts.length ?? 0})
+                    </span>
+                    <Link
+                      to="/admin/bank-accounts"
+                      className="text-xs font-medium text-brand-600 hover:underline"
+                    >
+                      Manage
+                    </Link>
+                  </div>
+                  {data?.bankAccounts.slice(0, 2).map((acc) => (
+                    <div key={acc.id} className="flex items-center justify-between py-1 text-xs">
+                      <span className="truncate font-medium text-slate-700">
+                        {acc.bankName} ({acc.accountNumber})
+                      </span>
+                      <StatusBadge status={acc.isActive ? 'ACTIVE' : 'INACTIVE'} />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            {/* Lower Feedback + Quick Nav */}
+            <section className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              <div className={`${CARD_CLASS} flex items-center justify-between gap-4 p-3.5`}>
+                <div className="flex items-center gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-brand-200/70 bg-brand-50 text-brand-600">
+                    <Star className="h-4 w-4 fill-brand-500 text-brand-500" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-bold text-slate-900">Customer Satisfaction</p>
+                    <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500">
+                      <StarRating
+                        value={Math.round(data?.feedbackStats?.averageRating ?? 0)}
+                        readOnly
+                      />
+                      <span>
+                        {data?.feedbackStats?.averageRating
+                          ? `${data.feedbackStats.averageRating.toFixed(1)} / 5`
+                          : 'No ratings yet'}{' '}
+                        ({data?.feedbackStats?.totalCount ?? 0} reviews)
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <Link
+                  to="/admin/feedback"
+                  className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-600 hover:underline"
+                >
+                  Manage Feedback <ArrowRight className="h-3 w-3" />
+                </Link>
+              </div>
+
+              <div className={`${CARD_CLASS} flex flex-wrap items-center gap-2 px-3.5 py-3`}>
+                <span className="inline-flex items-center gap-1.5 pr-1 text-xs font-bold text-slate-800 shrink-0">
+                  <Zap className="h-3.5 w-3.5 text-brand-500" />
+                  Quick Navigation
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {QUICK_NAV_ITEMS.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <Link
+                        key={item.to}
+                        to={item.to}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-slate-50/70 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:border-brand-300 hover:bg-brand-50/60 hover:text-slate-900"
+                      >
+                        <Icon className="h-3 w-3 text-brand-600 shrink-0" />
+                        <span>{item.label}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
               </div>
             </section>
           </>

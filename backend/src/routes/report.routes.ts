@@ -53,6 +53,24 @@ router.get(
 );
 
 router.get(
+  '/deliveries',
+  validate({ query: reportFilterQuerySchema }),
+  reportController.getDeliveries
+);
+
+router.get(
+  '/services',
+  validate({ query: reportFilterQuerySchema }),
+  reportController.getServicesPopularity
+);
+
+router.get(
+  '/customer-history',
+  validate({ query: reportFilterQuerySchema }),
+  reportController.getCustomerHistory
+);
+
+router.get(
   '/export/csv',
   validate({ query: csvExportQuerySchema }),
   reportController.exportCsv

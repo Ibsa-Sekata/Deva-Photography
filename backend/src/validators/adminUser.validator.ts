@@ -1,6 +1,6 @@
 import { UserRole } from '@prisma/client';
 import { z } from 'zod';
-import { strongPasswordSchema } from './auth.validator';
+import { customerPasswordSchema } from './auth.validator';
 
 export const listUsersQuerySchema = z.object({
   role: z.nativeEnum(UserRole).optional(),
@@ -16,36 +16,45 @@ export const listUsersQuerySchema = z.object({
 export const adminCreateUserSchema = z
   .object({
     fullName: z.string().trim().min(2, 'Full name is required.').max(150),
-    email: z.string().trim().email('Valid email is required.').max(190).toLowerCase(),
-    phone: z.string().trim().min(7).max(30).nullable().optional(),
-    password: strongPasswordSchema,
-    role: z.nativeEnum(UserRole),
+    email: z.string().trim().email('Valid email is required.').max(190).toLowerCase().nullable().optional(),
+    phone: z.string().trim().min(7, 'Valid phone number is required.').max(30).nullable().optional(),
+    telegramUsername: z.string().trim().min(4).max(64).nullable().optional(),
+    password: customerPasswordSchema,
+    role: z.enum([UserRole.ADMIN, UserRole.CUSTOMER]).default(UserRole.CUSTOMER),
     mustChangePassword: z.boolean().optional(),
-    // Optional customer profile fields
     address: z.string().trim().max(255).nullable().optional(),
     preferredContactMethod: z.string().trim().max(30).nullable().optional(),
     profileNotes: z.string().trim().max(2000).nullable().optional(),
-    // Optional photographer profile fields
-    specialization: z.string().trim().max(150).nullable().optional(),
-    bio: z.string().trim().max(2000).nullable().optional(),
-    availabilityNotes: z.string().trim().max(1000).nullable().optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.role === UserRole.ADMIN && !data.email) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['email'],
+        message: 'Email address is required for ADMIN accounts.',
+      });
+    }
+    if (data.role === UserRole.CUSTOMER && !data.phone && !data.email) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['phone'],
+        message: 'Phone number is required for customer accounts.',
+      });
+    }
+  });
 
 export const adminUpdateUserSchema = z
   .object({
     fullName: z.string().trim().min(2).max(150).optional(),
+    email: z.string().trim().email('Valid email is required.').max(190).toLowerCase().nullable().optional(),
     phone: z.string().trim().min(7).max(30).nullable().optional(),
-    role: z.nativeEnum(UserRole).optional(),
+    telegramUsername: z.string().trim().min(4).max(64).nullable().optional(),
+    role: z.enum([UserRole.ADMIN, UserRole.CUSTOMER]).optional(),
     mustChangePassword: z.boolean().optional(),
-    // Customer profile fields
     address: z.string().trim().max(255).nullable().optional(),
     preferredContactMethod: z.string().trim().max(30).nullable().optional(),
     profileNotes: z.string().trim().max(2000).nullable().optional(),
-    // Photographer profile fields
-    specialization: z.string().trim().max(150).nullable().optional(),
-    bio: z.string().trim().max(2000).nullable().optional(),
-    availabilityNotes: z.string().trim().max(1000).nullable().optional(),
   })
   .strict()
   .refine((data) => Object.keys(data).length > 0, {

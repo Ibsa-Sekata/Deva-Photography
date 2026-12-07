@@ -2,7 +2,7 @@ import { UserRole } from '@prisma/client';
 
 export interface AuthenticatedUser {
   userId: bigint;
-  email: string;
+  email: string | null;
   fullName: string;
   role: UserRole;
   mustChangePassword: boolean;

@@ -1,20 +1,24 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { CalendarPlus, Camera, CheckCircle2, Loader2 } from 'lucide-react';
+import { CalendarPlus, Camera, CheckCircle2, Clock, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
 import PageHeader from '../../components/common/PageHeader';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { getApiErrorMessage } from '../../services/api';
-import { createCustomerBooking } from '../../services/booking.service';
+import {
+  createCustomerBooking,
+  fetchPublicAvailability,
+} from '../../services/booking.service';
 import { fetchPublicServices } from '../../services/dashboard.service';
-import type { ServiceItem, ServicePackage } from '../../types';
+import type { PublicAvailabilityData, ServiceItem, ServicePackage } from '../../types';
 
 export default function CustomerServicesPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [services, setServices] = useState<ServiceItem[]>([]);
+  const [availability, setAvailability] = useState<PublicAvailabilityData | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
@@ -28,9 +32,10 @@ export default function CustomerServicesPage() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    fetchPublicServices()
-      .then((list) => {
+    Promise.all([fetchPublicServices(), fetchPublicAvailability().catch(() => null)])
+      .then(([list, avail]) => {
         setServices(list);
+        setAvailability(avail);
         const requestedServiceId = searchParams.get('serviceId');
         if (requestedServiceId) {
           const matched = list.find((s) => s.id === requestedServiceId);
@@ -183,6 +188,25 @@ export default function CustomerServicesPage() {
         subtitle="Submitted requests begin as Pending Approval until reviewed by the studio Admin."
       >
         <form onSubmit={handleBook} className="space-y-4">
+          {availability && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 space-y-1">
+              <p className="inline-flex items-center gap-1.5 font-semibold text-studio-navy">
+                <Clock className="h-3.5 w-3.5 text-brand-500" />
+                Studio Hours: {availability.workStartTime} – {availability.workEndTime} · Default{' '}
+                {availability.defaultAppointmentDurationMinutes} mins
+              </p>
+              {availability.blockedDates.length > 0 && (
+                <p className="text-[11px] text-rose-700">
+                  Unavailable / holiday dates:{' '}
+                  {availability.blockedDates
+                    .slice(0, 6)
+                    .map((b) => b.date)
+                    .join(', ')}
+                </p>
+              )}
+            </div>
+          )}
+
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-semibold text-slate-700">
@@ -218,6 +242,25 @@ export default function CustomerServicesPage() {
               </div>
             )}
           </div>
+
+          {availability && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 space-y-1">
+              <p className="inline-flex items-center gap-1.5 font-semibold text-studio-navy">
+                <Clock className="h-3.5 w-3.5 text-brand-500" />
+                Studio Hours: {availability.workStartTime} – {availability.workEndTime} · Default{' '}
+                {availability.defaultAppointmentDurationMinutes} mins
+              </p>
+              {availability.blockedDates.length > 0 && (
+                <p className="text-[11px] text-rose-700">
+                  Unavailable / holiday dates:{' '}
+                  {availability.blockedDates
+                    .slice(0, 6)
+                    .map((b) => b.date)
+                    .join(', ')}
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>

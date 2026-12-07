@@ -10,7 +10,10 @@ import * as bookingController from '../controllers/booking.controller';
 import { idParamSchema } from '../validators/common.validator';
 import {
   adminBookingDecisionSchema,
+  adminBookingNotesSchema,
   adminConfirmBookingSchema,
+  adminProposeDateSchema,
+  adminRescheduleBookingSchema,
   adminUpdateBookingStatusSchema,
   listBookingsQuerySchema,
 } from '../validators/booking.validator';
@@ -47,6 +50,24 @@ router.patch(
   '/:id/status',
   validate({ params: idParamSchema, body: adminUpdateBookingStatusSchema }),
   bookingController.updateBookingStatus
+);
+
+router.post(
+  '/:id/propose-date',
+  validate({ params: idParamSchema, body: adminProposeDateSchema }),
+  bookingController.proposeBookingDate
+);
+
+router.patch(
+  '/:id/reschedule',
+  validate({ params: idParamSchema, body: adminRescheduleBookingSchema }),
+  bookingController.rescheduleBooking
+);
+
+router.patch(
+  '/:id/notes',
+  validate({ params: idParamSchema, body: adminBookingNotesSchema }),
+  bookingController.updateInternalNotes
 );
 
 export default router;

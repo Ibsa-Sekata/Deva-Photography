@@ -161,6 +161,7 @@ describe('Phase 9 — Full System Lifecycle, File Upload Hardening & Security He
         for (const p of photos) await removePrivateFile(p.filePath);
         const photoIds = photos.map((p) => p.id);
         if (photoIds.length > 0) {
+          await prisma.photoVersion.deleteMany({ where: { photoAssetId: { in: photoIds } } });
           await prisma.revisionRequest.deleteMany({ where: { photoAssetId: { in: photoIds } } });
           await prisma.photoSelection.deleteMany({ where: { photoAssetId: { in: photoIds } } });
           await prisma.photoAsset.deleteMany({ where: { id: { in: photoIds } } });

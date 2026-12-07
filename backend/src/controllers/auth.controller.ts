@@ -17,7 +17,9 @@ export const register = asyncHandler(async (req: Request, res: Response) => {
 
 export const login = asyncHandler(async (req: Request, res: Response) => {
   const result = await authService.loginUser({
+    phone: req.body.phone,
     email: req.body.email,
+    identifier: req.body.identifier,
     password: req.body.password,
     ipAddress: req.ip,
   });

@@ -19,12 +19,12 @@ import {
 } from './routes/billingPayment.routes';
 import bookingRouter from './routes/booking.routes';
 import expenseRouter from './routes/expense.routes';
+import {
+  adminExternalDeliveryRouter,
+  externalDeliveryRouter,
+} from './routes/externalDelivery.routes';
 import { adminFeedbackRouter, feedbackRouter } from './routes/feedback.routes';
 import healthRouter from './routes/health';
-import {
-  adminJobGalleryRouter,
-  jobGalleryRouter,
-} from './routes/jobGallery.routes';
 import notificationRouter from './routes/notification.routes';
 import profileRouter from './routes/profile.routes';
 import publicRouter from './routes/public.routes';
@@ -33,7 +33,15 @@ import {
   quotationContractRouter,
 } from './routes/quotationContract.routes';
 import reportRouter from './routes/report.routes';
+import {
+  adminRetiredFeaturesRouter,
+  retiredFeaturesRouter,
+} from './routes/retiredFeatures.routes';
 import serviceRouter from './routes/service.routes';
+import {
+  adminStatementRouter,
+  statementRouter,
+} from './routes/statement.routes';
 import { jsonReplacer } from './utils/serializer';
 
 const app: Application = express();
@@ -78,9 +86,11 @@ app.use('/api/public', publicRouter);
 app.use('/api/services', serviceRouter);
 app.use('/api/bank-accounts', bankAccountRouter);
 app.use('/api/bookings', bookingRouter);
+app.use('/api', retiredFeaturesRouter);
+app.use('/api', statementRouter);
+app.use('/api', externalDeliveryRouter);
 app.use('/api', quotationContractRouter);
 app.use('/api', billingPaymentRouter);
-app.use('/api', jobGalleryRouter);
 app.use('/api/feedback', feedbackRouter);
 app.use('/api/notifications', notificationRouter);
 
@@ -91,7 +101,9 @@ app.use('/api/admin', adminServiceRouter);
 app.use('/api/admin', adminStudioRouter);
 app.use('/api/admin', adminQuotationContractRouter);
 app.use('/api/admin', adminBillingPaymentRouter);
-app.use('/api/admin', adminJobGalleryRouter);
+app.use('/api/admin', adminStatementRouter);
+app.use('/api/admin', adminExternalDeliveryRouter);
+app.use('/api/admin', adminRetiredFeaturesRouter);
 app.use('/api/admin', adminFeedbackRouter);
 app.use('/api/admin/expenses', expenseRouter);
 app.use('/api/admin/reports', reportRouter);
