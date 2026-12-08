@@ -30,6 +30,12 @@ router.get(
   adminUserController.getUserById
 );
 
+router.get(
+  '/:id/delete-summary',
+  validate({ params: idParamSchema }),
+  adminUserController.getUserDeleteSummary
+);
+
 router.post(
   '/',
   validate({ body: adminCreateUserSchema }),
@@ -52,6 +58,12 @@ router.patch(
   '/:id/reactivate',
   validate({ params: idParamSchema }),
   adminUserController.reactivateUser
+);
+
+router.delete(
+  '/:id',
+  validate({ params: idParamSchema }),
+  adminUserController.deleteUser
 );
 
 export default router;

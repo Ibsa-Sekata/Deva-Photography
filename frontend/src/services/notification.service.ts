@@ -57,3 +57,10 @@ export async function markAllNotificationsRead(): Promise<{
   emitUnreadCountChanged(data.unreadCount);
   return data;
 }
+
+export async function deleteMyNotification(id: string): Promise<{ unreadCount: number }> {
+  const res = await api.delete<ApiResponse<{ unreadCount: number }>>(`/notifications/${id}`);
+  const data = res.data.data!;
+  emitUnreadCountChanged(data.unreadCount);
+  return data;
+}

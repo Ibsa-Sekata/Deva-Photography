@@ -316,3 +316,57 @@ export async function respondToContract(
   );
   return res.data.data!.contract;
 }
+
+export interface BookingDeleteSummary {
+  bookingId: string;
+  bookingNumber: string;
+  status: string;
+  customerName: string;
+  customerPhone: string | null;
+  counts: {
+    appointments: number;
+    invoices: number;
+    payments: number;
+    receipts: number;
+    paymentVerificationEvents: number;
+    statements: number;
+    quotations: number;
+    contracts: number;
+    externalDeliveries: number;
+    feedback: number;
+  };
+}
+
+export async function fetchAdminBookingDeleteSummary(id: string): Promise<BookingDeleteSummary> {
+  const res = await api.get<ApiResponse<BookingDeleteSummary>>(
+    `/admin/bookings/${id}/delete-summary`
+  );
+  return res.data.data!;
+}
+
+export async function deleteAdminBooking(id: string): Promise<void> {
+  await api.delete(`/admin/bookings/${id}`);
+}
+
+export async function deleteAdminAppointment(bookingId: string): Promise<BookingSummary> {
+  const res = await api.delete<ApiResponse<{ booking: BookingSummary }>>(
+    `/admin/appointments/${bookingId}`
+  );
+  return res.data.data!.booking;
+}
+
+export async function cancelAdminBooking(id: string, reason?: string): Promise<BookingSummary> {
+  const res = await api.patch<ApiResponse<{ booking: BookingSummary }>>(
+    `/admin/bookings/${id}/status`,
+    { status: 'CANCELLED', notes: reason || 'Cancelled by Admin.' }
+  );
+  return res.data.data!.booking;
+}
+
+export async function deleteAdminQuotation(id: string): Promise<void> {
+  await api.delete(`/admin/quotations/${id}`);
+}
+
+export async function deleteAdminContract(id: string): Promise<void> {
+  await api.delete(`/admin/contracts/${id}`);
+}

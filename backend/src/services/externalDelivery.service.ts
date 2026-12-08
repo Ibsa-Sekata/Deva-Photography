@@ -398,3 +398,43 @@ export async function reportDeliveryNotReceived(input: {
 
   return serializeData(enrichDelivery(result));
 }
+
+export async function deleteExternalDeliveryByAdmin(input: {
+  adminUserId: bigint;
+  deliveryId: bigint;
+  ipAddress?: string;
+}) {
+  const deleted = await prisma.$transaction(async (tx) => {
+    const existing = await tx.externalDelivery.findUnique({
+      where: { id: input.deliveryId },
+      include: { booking: { select: { id: true, bookingNumber: true } } },
+    });
+    if (!existing) {
+      throw AppError.notFound('Delivery record not found.', 'DELIVERY_NOT_FOUND');
+    }
+
+    await tx.externalDelivery.delete({ where: { id: existing.id } });
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: 'EXTERNAL_DELIVERY_DELETED',
+      entityType: 'external_deliveries',
+      entityId: existing.id,
+      oldValues: {
+        bookingId: existing.bookingId,
+        bookingNumber: existing.booking.bookingNumber,
+        channel: existing.channel,
+        status: existing.status,
+      },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    return {
+      deletedDeliveryId: existing.id,
+      bookingNumber: existing.booking.bookingNumber,
+    };
+  });
+
+  return serializeData(deleted);
+}

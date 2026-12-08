@@ -6,14 +6,17 @@ import {
   CheckCheck,
   CheckCircle2,
   Loader2,
+  Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import DeleteConfirmationModal from '../components/common/DeleteConfirmationModal';
 import EmptyState from '../components/common/EmptyState';
 import PageHeader from '../components/common/PageHeader';
 import { useAuth } from '../context/AuthContext';
 import DashboardLayout from '../layouts/DashboardLayout';
 import { getApiErrorMessage, notifyNavigationLoadError } from '../services/api';
 import {
+  deleteMyNotification,
   fetchMyNotifications,
   markAllNotificationsRead,
   markNotificationRead,
@@ -68,6 +71,8 @@ export default function NotificationsPage() {
   const [loading, setLoading] = useState(true);
   const [actingId, setActingId] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<NotificationItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const loadNotifications = useCallback(async () => {
     setLoading(true);
@@ -130,6 +135,22 @@ export default function NotificationsPage() {
       }
     }
     navigate(target);
+  };
+
+  const handleDeleteNotification = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const res = await deleteMyNotification(deleteTarget.id);
+      setUnreadCount(res.unreadCount);
+      setNotifications((prev) => prev.filter((n) => n.id !== deleteTarget.id));
+      toast.success('Notification deleted.');
+      setDeleteTarget(null);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -277,6 +298,15 @@ export default function NotificationsPage() {
                           <ArrowRight className="h-3.5 w-3.5" />
                         </button>
                       )}
+
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(item)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Delete
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -285,6 +315,21 @@ export default function NotificationsPage() {
           </div>
         )}
       </div>
+
+      <DeleteConfirmationModal
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDeleteNotification}
+        loading={deleting}
+        title="Delete Notification?"
+        recordType="Notification"
+        recordName={deleteTarget?.title ?? ''}
+        confirmLabel="Delete Notification"
+        consequences={[
+          'Removes this notification alert from your inbox.',
+          'Does not affect underlying bookings, payments, or invoices.',
+        ]}
+      />
     </DashboardLayout>
   );
 }

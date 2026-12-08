@@ -83,3 +83,22 @@ export async function markAllNotificationsAsRead(userId: bigint) {
     unreadCount: 0,
   };
 }
+
+export async function deleteMyNotification(userId: bigint, notificationId: bigint) {
+  const existing = await prisma.notification.findUnique({
+    where: { id: notificationId },
+  });
+  if (!existing) {
+    throw AppError.notFound('Notification not found.', 'NOTIFICATION_NOT_FOUND');
+  }
+  if (existing.userId !== userId) {
+    throw AppError.forbidden(
+      'You do not have permission to delete this notification.',
+      'FORBIDDEN'
+    );
+  }
+
+  await prisma.notification.delete({ where: { id: existing.id } });
+  const unreadCount = await getMyUnreadNotificationCount(userId);
+  return { deletedNotificationId: existing.id.toString(), unreadCount };
+}

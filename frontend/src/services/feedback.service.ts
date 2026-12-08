@@ -78,3 +78,7 @@ export async function moderateAdminFeedback(
   );
   return res.data.data!.feedback;
 }
+
+export async function deleteAdminFeedback(id: string): Promise<void> {
+  await api.delete(`/admin/feedback/${id}`);
+}

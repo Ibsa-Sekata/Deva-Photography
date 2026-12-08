@@ -32,6 +32,18 @@ router.get(
   serviceController.getAdminServiceById
 );
 
+router.get(
+  '/services/:id/delete-summary',
+  validate({ params: idParamSchema }),
+  serviceController.getServiceDeleteSummary
+);
+
+router.get(
+  '/packages/:id/delete-summary',
+  validate({ params: idParamSchema }),
+  serviceController.getPackageDeleteSummary
+);
+
 router.post(
   '/services',
   validate({ body: createServiceSchema }),
@@ -78,6 +90,18 @@ router.patch(
   '/packages/:id/reactivate',
   validate({ params: idParamSchema }),
   serviceController.reactivatePackage
+);
+
+router.delete(
+  '/services/:id',
+  validate({ params: idParamSchema }),
+  serviceController.deleteService
+);
+
+router.delete(
+  '/packages/:id',
+  validate({ params: idParamSchema }),
+  serviceController.deletePackage
 );
 
 export default router;

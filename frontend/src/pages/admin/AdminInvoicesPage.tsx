@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, Eye, FileText, Loader2, Plus } from 'lucide-react';
+import { Ban, Download, Eye, FileText, Loader2, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import DeleteConfirmationModal from '../../components/common/DeleteConfirmationModal';
 import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
 import PageHeader from '../../components/common/PageHeader';
@@ -10,8 +11,12 @@ import DashboardLayout from '../../layouts/DashboardLayout';
 import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import {
   createAdminInvoice,
+  deleteAdminInvoice,
   downloadDocumentPdf,
+  fetchAdminInvoiceDeleteSummary,
   fetchAdminInvoices,
+  voidAdminInvoice,
+  type InvoiceDeleteSummary,
 } from '../../services/billing.service';
 import { fetchAdminBookings } from '../../services/booking.service';
 import type { BookingSummary, InvoiceSummary } from '../../types';
@@ -29,6 +34,13 @@ export default function AdminInvoicesPage() {
   const [taxAmount, setTaxAmount] = useState('0');
   const [dueDate, setDueDate] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [invoiceAction, setInvoiceAction] = useState<{
+    mode: 'delete' | 'void';
+    invoice: InvoiceSummary;
+  } | null>(null);
+  const [invoiceSummary, setInvoiceSummary] = useState<InvoiceDeleteSummary | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -73,6 +85,46 @@ export default function AdminInvoicesPage() {
       toast.error(getApiErrorMessage(err));
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const openDeleteInvoiceModal = async (invoice: InvoiceSummary) => {
+    setInvoiceAction({ mode: 'delete', invoice });
+    setInvoiceSummary(null);
+    setSummaryLoading(true);
+    try {
+      const summary = await fetchAdminInvoiceDeleteSummary(invoice.id);
+      setInvoiceSummary(summary);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Failed to load invoice dependencies.'));
+    } finally {
+      setSummaryLoading(false);
+    }
+  };
+
+  const handleConfirmInvoiceAction = async (reason?: string) => {
+    if (!invoiceAction) return;
+    setActionLoading(true);
+    try {
+      if (invoiceAction.mode === 'delete') {
+        await deleteAdminInvoice(invoiceAction.invoice.id);
+        toast.success(
+          `Invoice ${invoiceAction.invoice.invoiceNumber} and linked payments deleted permanently.`
+        );
+      } else {
+        await voidAdminInvoice(invoiceAction.invoice.id, reason?.trim() || '');
+        toast.success(`Invoice ${invoiceAction.invoice.invoiceNumber} voided.`);
+      }
+      if (selectedInvoice?.id === invoiceAction.invoice.id) {
+        setSelectedInvoice(null);
+      }
+      setInvoiceAction(null);
+      setInvoiceSummary(null);
+      await loadAll();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    } finally {
+      setActionLoading(false);
     }
   };
 
@@ -185,6 +237,25 @@ export default function AdminInvoicesPage() {
                           <Eye className="h-3.5 w-3.5" />
                           Inspect
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => void openDeleteInvoiceModal(inv)}
+                          className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Delete
+                        </button>
+                        {(inv.status === 'ISSUED' || inv.status === 'OVERDUE') &&
+                          Number(inv.amountPaid) === 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setInvoiceAction({ mode: 'void', invoice: inv })}
+                              className="inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                            >
+                              <Ban className="h-3.5 w-3.5" />
+                              Void
+                            </button>
+                          )}
                       </td>
                     </tr>
                   ))}
@@ -360,6 +431,62 @@ export default function AdminInvoicesPage() {
           </div>
         </form>
       </Modal>
+
+      <DeleteConfirmationModal
+        open={Boolean(invoiceAction)}
+        onClose={() => {
+          setInvoiceAction(null);
+          setInvoiceSummary(null);
+        }}
+        onConfirm={handleConfirmInvoiceAction}
+        loading={actionLoading}
+        detailsLoading={invoiceAction?.mode === 'delete' ? summaryLoading : false}
+        title={
+          invoiceAction?.mode === 'void'
+            ? 'Void Issued Invoice?'
+            : 'Permanently Delete Invoice?'
+        }
+        message={
+          invoiceAction?.mode === 'void'
+            ? 'Voiding marks this unpaid invoice VOID with your audit reason and blocks further customer payment submissions while keeping the record.'
+            : 'This will permanently delete this invoice and all linked payment claims, verification events, and uploaded receipt files. This cannot be undone.'
+        }
+        recordType={invoiceAction?.mode === 'void' ? 'Issued Invoice (Audit Void)' : 'Invoice Record'}
+        recordName={invoiceAction?.invoice.invoiceNumber ?? ''}
+        details={
+          invoiceAction?.mode === 'delete' && invoiceSummary
+            ? [
+                { label: 'Status', value: invoiceSummary.status },
+                {
+                  label: 'Total',
+                  value: `${invoiceSummary.currencyCode} ${invoiceSummary.totalAmount}`,
+                },
+                { label: 'Payments', value: invoiceSummary.counts.payments },
+                { label: 'Receipts', value: invoiceSummary.counts.receipts },
+                {
+                  label: 'Verification Events',
+                  value: invoiceSummary.counts.paymentVerificationEvents,
+                },
+              ]
+            : undefined
+        }
+        confirmLabel={invoiceAction?.mode === 'void' ? 'Void Invoice' : 'Permanently Delete'}
+        requireTypedDelete
+        requireReason={invoiceAction?.mode === 'void'}
+        reasonLabel="Void Reason (Minimum 3 characters)"
+        reasonPlaceholder="e.g., Duplicate invoice issued or customer requested booking cancellation"
+        consequences={
+          invoiceAction?.mode === 'void'
+            ? [
+                'Sets invoice status to VOID and preserves its audit trail.',
+                'Blocked automatically if verified/pending payment claims exist on the invoice.',
+              ]
+            : [
+                'Permanently deletes this invoice and all associated payments, verification events, and private receipt files.',
+                'Recalculates parent booking status if no active paid invoices remain.',
+              ]
+        }
+      />
     </DashboardLayout>
   );
 }

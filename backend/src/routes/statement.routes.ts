@@ -61,3 +61,15 @@ adminStatementRouter.post(
   validate({ params: bookingIdParamSchema, body: createBookingStatementSchema }),
   stController.issueStatement
 );
+
+adminStatementRouter.patch(
+  '/statements/:id/supersede',
+  validate({ params: idParamSchema }),
+  stController.supersedeStatement
+);
+
+adminStatementRouter.delete(
+  '/statements/:id',
+  validate({ params: idParamSchema }),
+  stController.deleteStatement
+);

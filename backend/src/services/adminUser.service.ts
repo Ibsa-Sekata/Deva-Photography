@@ -7,12 +7,18 @@ import {
 } from '../utils/contact';
 import { hashPassword } from '../utils/crypto';
 import { toUserDto } from '../utils/serializer';
+import { removePrivateFiles } from '../utils/upload';
 import {
   AdminCreateUserInput,
   AdminUpdateUserInput,
   ListUsersQuery,
 } from '../validators/adminUser.validator';
 import { recordAuditLog } from './audit.service';
+import {
+  deleteBookingSubtreesInTx,
+  deletePaymentSubtreesInTx,
+  getUserDeleteSummary,
+} from './cascadeDelete.helpers';
 
 export async function listUsers(query: ListUsersQuery) {
   const where: Prisma.UserWhereInput = {
@@ -415,4 +421,305 @@ export async function setUserActiveStatusByAdmin(input: {
   });
 
   return toUserDto(updated);
+}
+
+export { getUserDeleteSummary };
+
+export async function deleteUserByAdmin(input: {
+  adminUserId: bigint;
+  targetUserId: bigint;
+  ipAddress?: string;
+}) {
+  const result = await prisma.$transaction(async (tx) => {
+    const existing = await tx.user.findUnique({
+      where: { id: input.targetUserId },
+      include: {
+        customerProfile: true,
+        photographerProfile: true,
+      },
+    });
+
+    if (!existing) {
+      throw AppError.notFound('User not found.', 'USER_NOT_FOUND');
+    }
+
+    if (existing.id === input.adminUserId) {
+      throw AppError.forbidden(
+        'You cannot delete your own currently authenticated Admin account.',
+        'CANNOT_DELETE_SELF'
+      );
+    }
+
+    if (existing.id === 1n) {
+      throw AppError.forbidden(
+        'The primary initial ADMIN account is protected and cannot be permanently deleted.',
+        'PRIMARY_ADMIN_PROTECTED'
+      );
+    }
+
+    if (existing.role === UserRole.ADMIN && existing.isActive) {
+      const activeAdmins = await tx.user.count({
+        where: { role: UserRole.ADMIN, isActive: true },
+      });
+      if (activeAdmins <= 1) {
+        throw AppError.conflict(
+          'Cannot delete the last active ADMIN account.',
+          'LAST_ADMIN_PROTECTED'
+        );
+      }
+    }
+
+    const filePathsToClean: string[] = [];
+    let bookingTreeCounts = {
+      bookings: 0,
+      appointments: 0,
+      statements: 0,
+      quotations: 0,
+      contracts: 0,
+      invoices: 0,
+      payments: 0,
+      paymentVerificationEvents: 0,
+      receipts: 0,
+      externalDeliveries: 0,
+      feedback: 0,
+      otherRecords: 0,
+    };
+
+    if (existing.customerProfile) {
+      const customerBookings = await tx.booking.findMany({
+        where: { customerId: existing.customerProfile.id },
+        select: { id: true },
+      });
+
+      if (customerBookings.length > 0) {
+        const treeRes = await deleteBookingSubtreesInTx(
+          tx,
+          customerBookings.map((b) => b.id)
+        );
+        bookingTreeCounts = treeRes.counts;
+        filePathsToClean.push(...treeRes.filePaths);
+      }
+
+      // Clean any remaining customer-profile-linked rows not reached via bookingId
+      const strayPayments = await tx.payment.findMany({
+        where: { customerId: existing.customerProfile.id },
+        select: { id: true },
+      });
+      if (strayPayments.length > 0) {
+        const pRes = await deletePaymentSubtreesInTx(
+          tx,
+          strayPayments.map((p) => p.id)
+        );
+        bookingTreeCounts.payments += pRes.deletedPaymentsCount;
+        bookingTreeCounts.receipts += pRes.deletedReceiptsCount;
+        bookingTreeCounts.paymentVerificationEvents += pRes.deletedEventsCount;
+        filePathsToClean.push(...pRes.receiptFilePaths);
+      }
+
+      const extraDeliveries = await tx.externalDelivery.deleteMany({
+        where: { customerId: existing.customerProfile.id },
+      });
+      bookingTreeCounts.externalDeliveries += extraDeliveries.count;
+
+      const extraFeedback = await tx.feedback.deleteMany({
+        where: { customerId: existing.customerProfile.id },
+      });
+      bookingTreeCounts.feedback += extraFeedback.count;
+
+      await tx.photoSelection.deleteMany({
+        where: { customerId: existing.customerProfile.id },
+      });
+      await tx.revisionRequest.deleteMany({
+        where: { customerId: existing.customerProfile.id },
+      });
+      await tx.gallery.deleteMany({
+        where: { customerId: existing.customerProfile.id },
+      });
+    }
+
+    if (existing.photographerProfile) {
+      await tx.jobAssignment.deleteMany({
+        where: { photographerId: existing.photographerProfile.id },
+      });
+    }
+
+    // Reassign or nullify non-customer staff FKs on unrelated records so FK Restrict never blocks deletion
+    await tx.booking.updateMany({
+      where: { adminDecisionBy: existing.id },
+      data: { adminDecisionBy: null },
+    });
+    await tx.booking.updateMany({
+      where: { proposedBy: existing.id },
+      data: { proposedBy: null },
+    });
+    await tx.studioSetting.updateMany({
+      where: { updatedBy: existing.id },
+      data: { updatedBy: null },
+    });
+    await tx.payment.updateMany({
+      where: { verifiedBy: existing.id },
+      data: { verifiedBy: null },
+    });
+    await tx.expense.updateMany({
+      where: { voidedBy: existing.id },
+      data: { voidedBy: null },
+    });
+    await tx.feedback.updateMany({
+      where: { reviewedBy: existing.id },
+      data: { reviewedBy: null },
+    });
+    await tx.feedback.updateMany({
+      where: { moderatedBy: existing.id },
+      data: { moderatedBy: null },
+    });
+
+    await tx.studioBlockedDate.updateMany({
+      where: { createdBy: existing.id },
+      data: { createdBy: input.adminUserId },
+    });
+    await tx.quotation.updateMany({
+      where: { preparedBy: existing.id },
+      data: { preparedBy: input.adminUserId },
+    });
+    await tx.contract.updateMany({
+      where: { createdBy: existing.id },
+      data: { createdBy: input.adminUserId },
+    });
+    await tx.invoice.updateMany({
+      where: { issuedBy: existing.id },
+      data: { issuedBy: input.adminUserId },
+    });
+    await tx.bookingStatement.updateMany({
+      where: { issuedBy: existing.id },
+      data: { issuedBy: input.adminUserId },
+    });
+    await tx.externalDelivery.updateMany({
+      where: { recordedBy: existing.id },
+      data: { recordedBy: input.adminUserId },
+    });
+    await tx.paymentReceipt.updateMany({
+      where: { uploadedBy: existing.id },
+      data: { uploadedBy: input.adminUserId },
+    });
+    await tx.paymentVerificationEvent.updateMany({
+      where: { adminUserId: existing.id },
+      data: { adminUserId: input.adminUserId },
+    });
+    await tx.expense.updateMany({
+      where: { recordedBy: existing.id },
+      data: { recordedBy: input.adminUserId },
+    });
+    await tx.photographyJob.updateMany({
+      where: { createdBy: existing.id },
+      data: { createdBy: input.adminUserId },
+    });
+    await tx.jobAssignment.updateMany({
+      where: { assignedBy: existing.id },
+      data: { assignedBy: input.adminUserId },
+    });
+    await tx.photoAsset.updateMany({
+      where: { uploadedBy: existing.id },
+      data: { uploadedBy: input.adminUserId },
+    });
+    await tx.photoAsset.updateMany({
+      where: { reviewedBy: existing.id },
+      data: { reviewedBy: null },
+    });
+    await tx.photoVersion.updateMany({
+      where: { uploadedBy: existing.id },
+      data: { uploadedBy: input.adminUserId },
+    });
+    await tx.photoVersion.updateMany({
+      where: { reviewedBy: existing.id },
+      data: { reviewedBy: null },
+    });
+    await tx.revisionRequest.updateMany({
+      where: { handledBy: existing.id },
+      data: { handledBy: null },
+    });
+    await tx.gallery.updateMany({
+      where: { publishedBy: existing.id },
+      data: { publishedBy: null },
+    });
+    await tx.gallery.updateMany({
+      where: { deliveredBy: existing.id },
+      data: { deliveredBy: null },
+    });
+
+    // Anonymize actor FK on historical audit logs created by the deleted user without deleting logs
+    await tx.auditLog.updateMany({
+      where: { userId: existing.id },
+      data: { userId: null },
+    });
+
+    await tx.passwordResetToken.deleteMany({ where: { userId: existing.id } });
+    await tx.revokedToken.deleteMany({ where: { userId: existing.id } });
+    const deletedNotifications = await tx.notification.deleteMany({
+      where: { userId: existing.id },
+    });
+
+    if (existing.customerProfile) {
+      await tx.customerProfile.delete({ where: { id: existing.customerProfile.id } });
+    }
+    if (existing.photographerProfile) {
+      await tx.photographerProfile.delete({ where: { id: existing.photographerProfile.id } });
+    }
+    await tx.user.delete({ where: { id: existing.id } });
+
+    const summaryCounts = {
+      ...bookingTreeCounts,
+      notifications: deletedNotifications.count,
+      otherRecords: bookingTreeCounts.otherRecords + deletedNotifications.count,
+    };
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: 'ADMIN_USER_DELETED',
+      entityType: 'users',
+      entityId: existing.id,
+      oldValues: {
+        deletedUserId: existing.id.toString(),
+        fullName: existing.fullName,
+        phone: existing.phone,
+        email: existing.email,
+        role: existing.role,
+        telegramUsername: existing.customerProfile?.telegramUsername ?? null,
+        deletionType: 'CASCADING_PERMANENT_DELETE',
+        deletedAt: new Date().toISOString(),
+        deletedCounts: summaryCounts,
+      },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    return {
+      deletedUserId: existing.id,
+      fullName: existing.fullName,
+      role: existing.role,
+      deletedCounts: summaryCounts,
+      filePathsToClean,
+    };
+  });
+
+  if (result.filePathsToClean.length > 0) {
+    await removePrivateFiles(result.filePathsToClean, {
+      context: `delete-user:${result.deletedUserId.toString()}`,
+    });
+  }
+
+  return toSafeDeletionDto(result);
+}
+
+function toSafeDeletionDto(input: {
+  deletedUserId: bigint;
+  fullName: string;
+  role: UserRole;
+  deletedCounts?: Record<string, number>;
+}) {
+  return {
+    deletedUserId: input.deletedUserId.toString(),
+    fullName: input.fullName,
+    role: input.role,
+    ...(input.deletedCounts && { deletedCounts: input.deletedCounts }),
+  };
 }

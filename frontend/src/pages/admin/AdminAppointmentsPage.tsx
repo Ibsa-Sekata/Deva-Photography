@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarClock, ChevronLeft, ChevronRight, Clock, Loader2 } from 'lucide-react';
+import { CalendarClock, ChevronLeft, ChevronRight, Clock, Loader2, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { toast } from 'sonner';
+import DeleteConfirmationModal from '../../components/common/DeleteConfirmationModal';
 import EmptyState from '../../components/common/EmptyState';
 import PageHeader from '../../components/common/PageHeader';
 import StatusBadge from '../../components/common/StatusBadge';
 import TelegramContactBadge from '../../components/common/TelegramContactBadge';
 import DashboardLayout from '../../layouts/DashboardLayout';
-import { notifyNavigationLoadError } from '../../services/api';
-import { fetchAdminAppointments } from '../../services/booking.service';
+import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
+import {
+  deleteAdminAppointment,
+  fetchAdminAppointments,
+} from '../../services/booking.service';
 import type { BookingSummary, StudioBlockedDate } from '../../types';
 
 type ViewMode = 'month' | 'week' | 'day';
@@ -26,6 +31,7 @@ export default function AdminAppointmentsPage() {
   const [blockedDates, setBlockedDates] = useState<StudioBlockedDate[]>([]);
   const [hoursText, setHoursText] = useState('09:00 – 18:00');
   const [loading, setLoading] = useState(true);
+  const [deleteTarget, setDeleteTarget] = useState<BookingSummary | null>(null);
 
   const range = useMemo(() => {
     const y = anchorDate.getUTCFullYear();
@@ -75,6 +81,18 @@ export default function AdminAppointmentsPage() {
       setLoading(false);
     }
   }, [range.fromDate, range.toDate]);
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      await deleteAdminAppointment(deleteTarget.id);
+      toast.success(`Appointment for ${deleteTarget.bookingNumber} removed from calendar.`);
+      setDeleteTarget(null);
+      await loadCalendar();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    }
+  };
 
   useEffect(() => {
     void loadCalendar();
@@ -213,15 +231,25 @@ export default function AdminAppointmentsPage() {
                       {list.map((item) => (
                         <div
                           key={item.id}
-                          className="rounded-lg border border-brand-200 bg-brand-50/70 p-1.5 text-[11px]"
+                          className="rounded-lg border border-brand-200 bg-brand-50/70 p-1.5 text-[11px] flex items-start justify-between gap-1"
                         >
-                          <p className="font-semibold text-studio-navy truncate">
-                            {item.requestedStartTime
-                              ? new Date(item.requestedStartTime).toISOString().slice(11, 16)
-                              : 'TBD'}{' '}
-                            · {item.customer?.user?.fullName ?? item.bookingNumber}
-                          </p>
-                          <p className="truncate text-slate-500">{item.service?.name}</p>
+                          <div className="min-w-0">
+                            <p className="font-semibold text-studio-navy truncate">
+                              {item.requestedStartTime
+                                ? new Date(item.requestedStartTime).toISOString().slice(11, 16)
+                                : 'TBD'}{' '}
+                              · {item.customer?.user?.fullName ?? item.bookingNumber}
+                            </p>
+                            <p className="truncate text-slate-500">{item.service?.name}</p>
+                          </div>
+                          <button
+                            type="button"
+                            title="Delete appointment"
+                            onClick={() => setDeleteTarget(item)}
+                            className="shrink-0 rounded p-0.5 text-rose-600 hover:bg-rose-100"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
                         </div>
                       ))}
                     </div>
@@ -274,12 +302,41 @@ export default function AdminAppointmentsPage() {
                       a.customer?.user?.telegramLink ?? a.customer?.telegramLink
                     }
                   />
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(a)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete Appointment
+                  </button>
                 </div>
               </div>
             ))}
           </div>
         )}
       </div>
+
+      <DeleteConfirmationModal
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        recordName={deleteTarget?.bookingNumber ?? ''}
+        recordType="Scheduled Appointment"
+        details={
+          deleteTarget
+            ? [
+                {
+                  label: 'Date',
+                  value: new Date(deleteTarget.requestedDate).toLocaleDateString(),
+                },
+                { label: 'Status', value: deleteTarget.status },
+              ]
+            : undefined
+        }
+        consequences="Removes the scheduled appointment slot from the studio calendar and sets booking status to CANCELLED without deleting financial history."
+        confirmLabel="Remove Appointment"
+      />
     </DashboardLayout>
   );
 }

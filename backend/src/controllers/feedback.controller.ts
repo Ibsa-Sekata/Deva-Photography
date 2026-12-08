@@ -78,3 +78,17 @@ export const moderateAdminFeedback = asyncHandler(async (req: Request, res: Resp
     data: { feedback },
   });
 });
+
+export const deleteAdminFeedback = asyncHandler(async (req: Request, res: Response) => {
+  const feedbackId = req.params.id as unknown as bigint;
+  const result = await feedbackService.deleteFeedbackByAdmin({
+    adminUserId: req.user!.userId,
+    feedbackId,
+    ipAddress: req.ip,
+  });
+  res.status(200).json({
+    success: true,
+    message: `Feedback for ${result.bookingNumber} deleted permanently.`,
+    data: result,
+  });
+});

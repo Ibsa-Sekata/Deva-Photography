@@ -81,3 +81,7 @@ export async function voidAdminExpense(
   );
   return res.data.data!.expense;
 }
+
+export async function deleteAdminExpense(id: string): Promise<void> {
+  await api.delete(`/admin/expenses/${id}`);
+}

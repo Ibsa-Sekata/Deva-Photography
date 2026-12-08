@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { FileCheck2, Loader2, Send } from 'lucide-react';
+import { FileCheck2, Loader2, Send, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import DeleteConfirmationModal from '../../components/common/DeleteConfirmationModal';
 import EmptyState from '../../components/common/EmptyState';
 import PageHeader from '../../components/common/PageHeader';
 import StatusBadge from '../../components/common/StatusBadge';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import {
+  deleteAdminContract,
   fetchAdminBookings,
   fetchBookingContract,
   sendAdminContract,
@@ -22,6 +24,8 @@ export default function AdminContractsPage() {
   const [sendImmediately, setSendImmediately] = useState(true);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     fetchAdminBookings({ pageSize: 50 })
@@ -82,6 +86,24 @@ export default function AdminContractsPage() {
       toast.error(getApiErrorMessage(err));
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleDeleteContract = async () => {
+    if (!contract) return;
+    setDeleting(true);
+    try {
+      await deleteAdminContract(contract.id);
+      toast.success(`Contract ${contract.contractNumber} deleted.`);
+      setConfirmDeleteOpen(false);
+      setContract(null);
+      setContractText(
+        'Deva Photography Studio agrees to provide the scheduled photography coverage and edited digital deliverables subject to studio deposit, cancellation, and revision policies.'
+      );
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -149,13 +171,24 @@ export default function AdminContractsPage() {
               </div>
 
               {contract?.status === 'ACCEPTED' ? (
-                <p className="text-xs font-semibold text-emerald-700">
-                  Accepted by customer on{' '}
-                  {contract.acceptedByCustomerAt
-                    ? new Date(contract.acceptedByCustomerAt).toLocaleString()
-                    : '—'}
-                  . Accepted contracts are locked.
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs font-semibold text-emerald-700">
+                    Accepted by customer on{' '}
+                    {contract.acceptedByCustomerAt
+                      ? new Date(contract.acceptedByCustomerAt).toLocaleString()
+                      : '—'}
+                    . Accepted contracts are locked for editing.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={submitting || deleting}
+                    onClick={() => setConfirmDeleteOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    Delete Contract
+                  </button>
+                </div>
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
@@ -167,7 +200,18 @@ export default function AdminContractsPage() {
                     />
                     Send to customer immediately
                   </label>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    {contract && contract.status !== 'ACCEPTED' && (
+                      <button
+                        type="button"
+                        disabled={submitting || deleting}
+                        onClick={() => setConfirmDeleteOpen(true)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                        Delete Contract
+                      </button>
+                    )}
                     {contract?.status === 'DRAFT' && (
                       <button
                         type="button"
@@ -190,6 +234,23 @@ export default function AdminContractsPage() {
           </div>
         )}
       </div>
+
+      <DeleteConfirmationModal
+        open={confirmDeleteOpen && Boolean(contract)}
+        onClose={() => setConfirmDeleteOpen(false)}
+        onConfirm={handleDeleteContract}
+        loading={deleting}
+        title="Permanently Delete Service Contract?"
+        recordType="Service Contract"
+        recordName={contract?.contractNumber ?? ''}
+        details={contract ? [{ label: 'Status', value: contract.status }] : undefined}
+        requireTypedDelete
+        confirmLabel="Permanently Delete"
+        consequences={[
+          'Permanently deletes this service contract from the selected booking.',
+          'Preserves the booking, customer account, and any other booking records.',
+        ]}
+      />
     </DashboardLayout>
   );
 }

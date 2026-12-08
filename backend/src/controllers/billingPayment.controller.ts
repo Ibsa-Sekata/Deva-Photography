@@ -130,3 +130,73 @@ export const downloadReceipt = asyncHandler(async (req: Request, res: Response) 
 
   await sendPrivateFile(res, { ...fileInfo, download: true });
 });
+
+export const getInvoiceDeleteSummary = asyncHandler(async (req: Request, res: Response) => {
+  const invoiceId = req.params.id as unknown as bigint;
+  const summary = await billingService.getInvoiceDeleteSummary(invoiceId);
+  res.status(200).json({ success: true, data: summary });
+});
+
+export const deleteInvoice = asyncHandler(async (req: Request, res: Response) => {
+  const invoiceId = req.params.id as unknown as bigint;
+  const result = await billingService.deleteInvoiceByAdmin({
+    adminUserId: req.user!.userId,
+    invoiceId,
+    ipAddress: req.ip,
+  });
+  res.status(200).json({
+    success: true,
+    message: `Invoice ${result.invoiceNumber} deleted permanently.`,
+    data: result,
+  });
+});
+
+export const voidInvoice = asyncHandler(async (req: Request, res: Response) => {
+  const invoiceId = req.params.id as unknown as bigint;
+  const invoice = await billingService.voidInvoiceByAdmin({
+    adminUserId: req.user!.userId,
+    invoiceId,
+    data: req.body,
+    ipAddress: req.ip,
+  });
+  res.status(200).json({
+    success: true,
+    message: `Invoice ${invoice.invoiceNumber} voided.`,
+    data: { invoice },
+  });
+});
+
+export const getPaymentDeleteSummary = asyncHandler(async (req: Request, res: Response) => {
+  const paymentId = req.params.id as unknown as bigint;
+  const summary = await billingService.getPaymentDeleteSummary(paymentId);
+  res.status(200).json({ success: true, data: summary });
+});
+
+export const deletePayment = asyncHandler(async (req: Request, res: Response) => {
+  const paymentId = req.params.id as unknown as bigint;
+  const result = await billingService.deleteUnverifiedPaymentByAdmin({
+    adminUserId: req.user!.userId,
+    paymentId,
+    ipAddress: req.ip,
+  });
+  res.status(200).json({
+    success: true,
+    message: `Payment record (${result.transactionReference}) deleted permanently.`,
+    data: result,
+  });
+});
+
+export const reversePayment = asyncHandler(async (req: Request, res: Response) => {
+  const paymentId = req.params.id as unknown as bigint;
+  const result = await billingService.reverseApprovedPaymentByAdmin({
+    adminUserId: req.user!.userId,
+    paymentId,
+    data: req.body,
+    ipAddress: req.ip,
+  });
+  res.status(200).json({
+    success: true,
+    message: `Verified payment reversed and invoice ${result.invoice.invoiceNumber} recalculated.`,
+    data: result,
+  });
+});

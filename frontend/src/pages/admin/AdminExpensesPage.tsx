@@ -8,9 +8,11 @@ import {
   Loader2,
   Plus,
   RotateCcw,
+  Trash2,
   Wallet,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import DeleteConfirmationModal from '../../components/common/DeleteConfirmationModal';
 import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
 import PageHeader from '../../components/common/PageHeader';
@@ -23,6 +25,7 @@ import DashboardLayout from '../../layouts/DashboardLayout';
 import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import {
   createAdminExpense,
+  deleteAdminExpense,
   EXPENSE_CATEGORIES,
   EXPENSE_PAYMENT_METHODS,
   fetchAdminExpenses,
@@ -63,10 +66,12 @@ export default function AdminExpensesPage() {
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Detail & Void Modals
+  // Detail, Void & Delete Modals
   const [detailTarget, setDetailTarget] = useState<ExpenseItem | null>(null);
   const [voidTarget, setVoidTarget] = useState<ExpenseItem | null>(null);
   const [voidReason, setVoidReason] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<ExpenseItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const loadExpenses = useCallback(async () => {
     setLoading(true);
@@ -178,6 +183,24 @@ export default function AdminExpensesPage() {
     setStatusFilter('');
     setFromDate('');
     setToDate('');
+  };
+
+  const handleDeleteExpense = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteAdminExpense(deleteTarget.id);
+      toast.success(`Expense "${deleteTarget.title}" deleted.`);
+      if (detailTarget?.id === deleteTarget.id) {
+        setDetailTarget(null);
+      }
+      setDeleteTarget(null);
+      await loadExpenses();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const currency = stats?.currencyCode ?? 'ETB';
@@ -417,13 +440,21 @@ export default function AdminExpensesPage() {
                                   setVoidTarget(exp);
                                   setVoidReason('');
                                 }}
-                                className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                                className="inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
                               >
                                 <Ban className="h-3.5 w-3.5" />
                                 Void
                               </button>
                             </>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(exp)}
+                            className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Delete
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -752,6 +783,35 @@ export default function AdminExpensesPage() {
           </div>
         </form>
       </Modal>
+
+      <DeleteConfirmationModal
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDeleteExpense}
+        loading={deleting}
+        title="Permanently Delete Expense?"
+        recordType="Studio Expense"
+        recordName={
+          deleteTarget
+            ? `${deleteTarget.title} (${deleteTarget.currencyCode} ${deleteTarget.amount})`
+            : ''
+        }
+        details={
+          deleteTarget
+            ? [
+                { label: 'Status', value: deleteTarget.status },
+                { label: 'Category', value: deleteTarget.category },
+                { label: 'Attached Receipt', value: deleteTarget.receiptFilePath ? 'Yes (1 file)' : 'None' },
+              ]
+            : undefined
+        }
+        requireTypedDelete
+        confirmLabel="Permanently Delete"
+        consequences={[
+          'Permanently deletes this expense entry and cleans up its private vendor receipt file.',
+          'An Admin deletion audit entry is retained for accounting traceability.',
+        ]}
+      />
     </DashboardLayout>
   );
 }

@@ -70,3 +70,17 @@ export const downloadExpenseReceipt = asyncHandler(async (req: Request, res: Res
   const fileInfo = await expenseService.getExpenseReceiptForDownload(expenseId);
   await sendPrivateFile(res, { ...fileInfo, download: true });
 });
+
+export const deleteExpense = asyncHandler(async (req: Request, res: Response) => {
+  const expenseId = req.params.id as unknown as bigint;
+  const result = await expenseService.deleteExpenseByAdmin({
+    adminUserId: req.user!.userId,
+    expenseId,
+    ipAddress: req.ip,
+  });
+  res.status(200).json({
+    success: true,
+    message: `Expense record "${result.title}" deleted permanently.`,
+    data: result,
+  });
+});

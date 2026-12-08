@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Download, FileSpreadsheet, Loader2, Plus, Search } from 'lucide-react';
+import { Archive, Download, FileSpreadsheet, Loader2, Plus, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import DeleteConfirmationModal from '../../components/common/DeleteConfirmationModal';
 import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
 import PageHeader from '../../components/common/PageHeader';
@@ -10,8 +11,10 @@ import DashboardLayout from '../../layouts/DashboardLayout';
 import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import {
   createAdminStatement,
+  deleteAdminStatement,
   downloadDocumentPdf,
   fetchAdminStatements,
+  supersedeAdminStatement,
 } from '../../services/billing.service';
 import { fetchAdminBookings } from '../../services/booking.service';
 import type { BookingStatement, BookingSummary } from '../../types';
@@ -28,6 +31,8 @@ export default function AdminStatementsPage() {
   const [notes, setNotes] = useState('');
   const [terms, setTerms] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<'' | 'ISSUED' | 'SUPERSEDED'>('');
+  const [deleteTarget, setDeleteTarget] = useState<BookingStatement | null>(null);
 
   useEffect(() => {
     const t = window.setTimeout(() => setDebouncedSearch(search), 300);
@@ -81,6 +86,32 @@ export default function AdminStatementsPage() {
     }
   };
 
+  const handleArchiveStatement = async (st: BookingStatement) => {
+    try {
+      await supersedeAdminStatement(st.id);
+      toast.success(`Statement ${st.statementNumber} archived (superseded).`);
+      await loadStatements();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      await deleteAdminStatement(deleteTarget.id);
+      toast.success(`Statement ${deleteTarget.statementNumber} deleted permanently.`);
+      setDeleteTarget(null);
+      await loadStatements();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    }
+  };
+
+  const visibleStatements = statements.filter(
+    (st) => !statusFilter || st.status === statusFilter
+  );
+
   return (
     <DashboardLayout>
       <div className="space-y-6">
@@ -96,8 +127,8 @@ export default function AdminStatementsPage() {
           }
         />
 
-        <div className="studio-card p-4">
-          <div className="relative max-w-md">
+        <div className="studio-card p-4 flex flex-wrap items-center gap-3">
+          <div className="relative flex-1 min-w-[220px] max-w-md">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
@@ -107,6 +138,15 @@ export default function AdminStatementsPage() {
               className="studio-input pl-10"
             />
           </div>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as '' | 'ISSUED' | 'SUPERSEDED')}
+            className="studio-input w-56"
+          >
+            <option value="">All Statements</option>
+            <option value="ISSUED">Issued</option>
+            <option value="SUPERSEDED">Archived / Superseded</option>
+          </select>
         </div>
 
         {loading ? (
@@ -114,7 +154,7 @@ export default function AdminStatementsPage() {
             <Loader2 className="mr-2 h-5 w-5 animate-spin text-brand-500" />
             Loading booking statements…
           </div>
-        ) : statements.length === 0 ? (
+        ) : visibleStatements.length === 0 ? (
           <EmptyState
             icon={FileSpreadsheet}
             title="No booking statements issued yet"
@@ -131,11 +171,11 @@ export default function AdminStatementsPage() {
                     <th className="px-5 py-3.5">Booking</th>
                     <th className="px-5 py-3.5">Financial Summary</th>
                     <th className="px-5 py-3.5">Status</th>
-                    <th className="px-5 py-3.5 text-right">PDF</th>
+                    <th className="px-5 py-3.5 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
-                  {statements.map((st) => (
+                  {visibleStatements.map((st) => (
                     <tr key={st.id} className="hover:bg-slate-50/70">
                       <td className="px-5 py-4">
                         <p className="font-semibold text-studio-navy">{st.statementNumber}</p>
@@ -177,7 +217,7 @@ export default function AdminStatementsPage() {
                       <td className="px-5 py-4">
                         <StatusBadge status={st.status} />
                       </td>
-                      <td className="px-5 py-4 text-right">
+                      <td className="px-5 py-4 text-right whitespace-nowrap space-x-2">
                         <button
                           type="button"
                           onClick={() =>
@@ -187,10 +227,28 @@ export default function AdminStatementsPage() {
                               `${st.statementNumber}.pdf`
                             )
                           }
-                          className="studio-btn-outline px-3 py-1.5 text-xs"
+                          className="studio-btn-outline px-2.5 py-1.5 text-xs"
                         >
                           <Download className="h-3.5 w-3.5" />
-                          Download PDF
+                          PDF
+                        </button>
+                        {st.status === 'ISSUED' && (
+                          <button
+                            type="button"
+                            onClick={() => void handleArchiveStatement(st)}
+                            className="inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                          >
+                            <Archive className="h-3.5 w-3.5" />
+                            Archive
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(st)}
+                          className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Delete
                         </button>
                       </td>
                     </tr>
@@ -258,6 +316,18 @@ export default function AdminStatementsPage() {
           </div>
         </form>
       </Modal>
+
+      <DeleteConfirmationModal
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        recordName={deleteTarget?.statementNumber ?? ''}
+        recordType="Booking Statement"
+        details={deleteTarget ? [{ label: 'Status', value: deleteTarget.status }] : undefined}
+        consequences="Permanently deletes this booking statement document while preserving the parent booking, invoices, and customer records."
+        confirmLabel="Permanently Delete"
+        requireTypedDelete
+      />
     </DashboardLayout>
   );
 }

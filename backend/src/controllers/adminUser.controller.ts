@@ -85,3 +85,28 @@ export const reactivateUser = asyncHandler(async (req: Request, res: Response) =
     data: { user },
   });
 });
+
+export const getUserDeleteSummary = asyncHandler(async (req: Request, res: Response) => {
+  const targetUserId = req.params.id as unknown as bigint;
+  const summary = await adminUserService.getUserDeleteSummary(targetUserId);
+
+  res.status(200).json({
+    success: true,
+    data: summary,
+  });
+});
+
+export const deleteUser = asyncHandler(async (req: Request, res: Response) => {
+  const targetUserId = req.params.id as unknown as bigint;
+  const result = await adminUserService.deleteUserByAdmin({
+    adminUserId: req.user!.userId,
+    targetUserId,
+    ipAddress: req.ip,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: `User account ${result.fullName} deleted permanently.`,
+    data: result,
+  });
+});

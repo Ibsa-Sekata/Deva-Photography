@@ -203,3 +203,39 @@ export const listAppointmentsCalendar = asyncHandler(async (req: Request, res: R
   const calendar = await bookingService.listAppointmentsCalendarByAdmin({ fromDate, toDate });
   res.status(200).json({ success: true, data: calendar });
 });
+
+export const getBookingDeleteSummary = asyncHandler(async (req: Request, res: Response) => {
+  const bookingId = req.params.id as unknown as bigint;
+  const summary = await bookingService.getBookingDeleteSummary(bookingId);
+  res.status(200).json({ success: true, data: summary });
+});
+
+export const deleteBooking = asyncHandler(async (req: Request, res: Response) => {
+  const bookingId = req.params.id as unknown as bigint;
+  const result = await bookingService.deleteBookingByAdmin({
+    adminUserId: req.user!.userId,
+    bookingId,
+    ipAddress: req.ip,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: `Booking ${result.bookingNumber} deleted permanently.`,
+    data: result,
+  });
+});
+
+export const deleteAppointment = asyncHandler(async (req: Request, res: Response) => {
+  const bookingId = req.params.id as unknown as bigint;
+  const booking = await bookingService.deleteAppointmentByAdmin({
+    adminUserId: req.user!.userId,
+    bookingId,
+    ipAddress: req.ip,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: 'Appointment removed from studio calendar and booking cancelled.',
+    data: { booking },
+  });
+});

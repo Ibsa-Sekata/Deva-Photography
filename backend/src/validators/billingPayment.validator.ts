@@ -78,8 +78,30 @@ export const verifyPaymentSchema = z
     }
   });
 
+export const voidInvoiceSchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .min(3, 'A reason is required to void an issued invoice.')
+      .max(1000),
+  })
+  .strict();
+
+export const reversePaymentSchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .min(5, 'A clear audit reason (minimum 5 characters) is required to reverse a verified payment.')
+      .max(1000),
+  })
+  .strict();
+
 export type CreateInvoiceInput = z.infer<typeof createInvoiceSchema>;
 export type ListInvoicesQuery = z.infer<typeof listInvoicesQuerySchema>;
 export type CreatePaymentClaimInput = z.infer<typeof createPaymentClaimSchema>;
 export type ListAdminPaymentsQuery = z.infer<typeof listAdminPaymentsQuerySchema>;
 export type VerifyPaymentInput = z.infer<typeof verifyPaymentSchema>;
+export type VoidInvoiceInput = z.infer<typeof voidInvoiceSchema>;
+export type ReversePaymentInput = z.infer<typeof reversePaymentSchema>;

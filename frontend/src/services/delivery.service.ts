@@ -79,3 +79,7 @@ export async function reportMyDeliveryIssue(
   );
   return res.data.data!.delivery;
 }
+
+export async function deleteAdminDelivery(id: string): Promise<void> {
+  await api.delete(`/admin/deliveries/${id}`);
+}

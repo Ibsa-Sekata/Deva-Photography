@@ -429,3 +429,40 @@ export async function moderateAdminFeedback(input: {
 
   return serializeData(saved);
 }
+
+export async function deleteFeedbackByAdmin(input: {
+  adminUserId: bigint;
+  feedbackId: bigint;
+  ipAddress?: string;
+}) {
+  const deleted = await prisma.$transaction(async (tx) => {
+    const existing = await tx.feedback.findUnique({
+      where: { id: input.feedbackId },
+      include: { booking: { select: { bookingNumber: true } } },
+    });
+    if (!existing) {
+      throw AppError.notFound('Feedback record not found.', 'FEEDBACK_NOT_FOUND');
+    }
+
+    await tx.feedback.delete({ where: { id: existing.id } });
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: 'FEEDBACK_DELETED',
+      entityType: 'feedback',
+      entityId: existing.id,
+      oldValues: {
+        bookingId: existing.bookingId,
+        bookingNumber: existing.booking.bookingNumber,
+        rating: existing.rating,
+        comment: existing.comment,
+      },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    return { deletedFeedbackId: existing.id, bookingNumber: existing.booking.bookingNumber };
+  });
+
+  return serializeData(deleted);
+}

@@ -13,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import DeleteConfirmationModal from '../../components/common/DeleteConfirmationModal';
 import EmptyState from '../../components/common/EmptyState';
 import PageHeader from '../../components/common/PageHeader';
 import StatusBadge from '../../components/common/StatusBadge';
@@ -21,6 +22,7 @@ import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/ap
 import { downloadDocumentPdf } from '../../services/billing.service';
 import {
   createAdminQuotation,
+  deleteAdminQuotation,
   fetchAdminBookings,
   fetchAdminQuotations,
   fetchBookingQuotations,
@@ -63,6 +65,8 @@ export default function AdminQuotationsPage() {
   const [validUntil, setValidUntil] = useState('');
   const [terms, setTerms] = useState('');
   const [sendImmediately, setSendImmediately] = useState(true);
+  const [quotationToDelete, setQuotationToDelete] = useState<Quotation | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(bookingSearch), 300);
@@ -165,6 +169,24 @@ export default function AdminQuotationsPage() {
       toast.error(getApiErrorMessage(err));
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleDeleteQuotation = async () => {
+    if (!quotationToDelete) return;
+    setDeleting(true);
+    try {
+      await deleteAdminQuotation(quotationToDelete.id);
+      toast.success(`Quotation ${quotationToDelete.quotationNumber} deleted.`);
+      setQuotationToDelete(null);
+      await Promise.all([
+        selectedBookingId ? loadQuotations(selectedBookingId) : Promise.resolve(),
+        loadAllQuotations(),
+      ]);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -516,6 +538,14 @@ export default function AdminQuotationsPage() {
                             <Copy className="h-3.5 w-3.5" />
                             New Version
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => setQuotationToDelete(q)}
+                            className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Delete
+                          </button>
                         </div>
                       </div>
                     ))}
@@ -636,6 +666,14 @@ export default function AdminQuotationsPage() {
                                 Select
                               </button>
                             )}
+                            <button
+                              type="button"
+                              onClick={() => setQuotationToDelete(q)}
+                              className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              Delete
+                            </button>
                           </td>
                         </tr>
                       ))}
@@ -647,6 +685,38 @@ export default function AdminQuotationsPage() {
           </>
         )}
       </div>
+
+      <DeleteConfirmationModal
+        open={Boolean(quotationToDelete)}
+        onClose={() => setQuotationToDelete(null)}
+        onConfirm={handleDeleteQuotation}
+        loading={deleting}
+        title="Permanently Delete Quotation?"
+        recordType="Quotation"
+        recordName={
+          quotationToDelete
+            ? `${quotationToDelete.quotationNumber} (v${quotationToDelete.versionNumber})`
+            : ''
+        }
+        details={
+          quotationToDelete
+            ? [
+                { label: 'Status', value: quotationToDelete.status },
+                {
+                  label: 'Total',
+                  value: `${quotationToDelete.currencyCode} ${quotationToDelete.totalAmount}`,
+                },
+                { label: 'Line Items', value: quotationToDelete.items?.length ?? 0 },
+              ]
+            : undefined
+        }
+        requireTypedDelete
+        confirmLabel="Permanently Delete"
+        consequences={[
+          'Permanently deletes this quotation and all of its line items.',
+          'Booking status reverts to Awaiting Quotation if this was the active sent or accepted quotation.',
+        ]}
+      />
     </DashboardLayout>
   );
 }

@@ -34,4 +34,10 @@ router.patch(
   notificationController.markOneRead
 );
 
+router.delete(
+  '/:id',
+  validate({ params: idParamSchema }),
+  notificationController.deleteNotification
+);
+
 export default router;

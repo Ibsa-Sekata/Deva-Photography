@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Building2, Edit3, Loader2, Plus, Power, ShieldCheck } from 'lucide-react';
+import { Building2, Edit3, Loader2, Plus, Power, ShieldCheck, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import DeleteConfirmationModal from '../../components/common/DeleteConfirmationModal';
 import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
 import PageHeader from '../../components/common/PageHeader';
@@ -9,6 +10,7 @@ import StatusBadge from '../../components/common/StatusBadge';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import {
   createAdminBankAccount,
+  deleteAdminBankAccount,
   fetchAdminBankAccounts,
   toggleAdminBankAccountStatus,
   updateAdminBankAccount,
@@ -30,6 +32,8 @@ export default function AdminBankAccountsPage() {
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<StudioBankAccount | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<StudioBankAccount | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const {
     register,
@@ -108,10 +112,25 @@ export default function AdminBankAccountsPage() {
     try {
       const currentActive = acc.isActive ?? true;
       await toggleAdminBankAccountStatus(acc.id, !currentActive);
-      toast.success(currentActive ? 'Bank account deactivated.' : 'Bank account reactivated.');
+      toast.success(currentActive ? 'Bank account archived.' : 'Bank account restored.');
       await loadAccounts();
     } catch (err) {
       toast.error(getApiErrorMessage(err));
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteAdminBankAccount(deleteTarget.id);
+      toast.success(`Bank account ${deleteTarget.bankName} deleted.`);
+      setDeleteTarget(null);
+      await loadAccounts();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -200,12 +219,20 @@ export default function AdminBankAccountsPage() {
                     onClick={() => handleToggle(acc)}
                     className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                       acc.isActive
-                        ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                        ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
                         : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
                     }`}
                   >
                     <Power className="h-3.5 w-3.5" />
-                    {acc.isActive ? 'Deactivate' : 'Reactivate'}
+                    {acc.isActive ? 'Archive' : 'Restore'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(acc)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete
                   </button>
                 </div>
               </div>
@@ -268,6 +295,24 @@ export default function AdminBankAccountsPage() {
           </div>
         </form>
       </Modal>
+
+      <DeleteConfirmationModal
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDelete}
+        loading={deleting}
+        title="Permanently Delete Studio Bank Account?"
+        recordType="Studio Bank Account"
+        recordName={
+          deleteTarget ? `${deleteTarget.bankName} (${deleteTarget.accountNumber})` : ''
+        }
+        requireTypedDelete
+        confirmLabel="Permanently Delete"
+        consequences={[
+          'Permanently deletes this studio bank account instruction from customer payment views.',
+          'Historical customer payment submissions and invoices remain completely intact.',
+        ]}
+      />
     </DashboardLayout>
   );
 }

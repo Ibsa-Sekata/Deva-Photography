@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  Ban,
   CheckCircle2,
   Download,
   Eye,
@@ -7,9 +8,11 @@ import {
   Receipt,
   RotateCcw,
   ShieldAlert,
+  Trash2,
   XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import DeleteConfirmationModal from '../../components/common/DeleteConfirmationModal';
 import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
 import PageHeader from '../../components/common/PageHeader';
@@ -22,8 +25,12 @@ import TelegramContactBadge from '../../components/common/TelegramContactBadge';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import {
+  deleteAdminPayment,
+  fetchAdminPaymentDeleteSummary,
   fetchAdminPayments,
+  reverseAdminPayment,
   verifyAdminPayment,
+  type PaymentDeleteSummary,
 } from '../../services/billing.service';
 import type { PaymentSummary } from '../../types';
 
@@ -35,6 +42,13 @@ export default function AdminPaymentsPage() {
   const [bankChecked, setBankChecked] = useState(false);
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [paymentAction, setPaymentAction] = useState<{
+    mode: 'delete' | 'reverse';
+    payment: PaymentSummary;
+  } | null>(null);
+  const [paymentSummary, setPaymentSummary] = useState<PaymentDeleteSummary | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
 
   const loadPayments = useCallback(async () => {
     setLoading(true);
@@ -79,6 +93,44 @@ export default function AdminPaymentsPage() {
       toast.error(getApiErrorMessage(err));
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const openDeletePaymentModal = async (payment: PaymentSummary) => {
+    setPaymentAction({ mode: 'delete', payment });
+    setPaymentSummary(null);
+    setSummaryLoading(true);
+    try {
+      const summary = await fetchAdminPaymentDeleteSummary(payment.id);
+      setPaymentSummary(summary);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Failed to load payment dependencies.'));
+    } finally {
+      setSummaryLoading(false);
+    }
+  };
+
+  const handleConfirmPaymentAction = async (reason?: string) => {
+    if (!paymentAction) return;
+    setActionLoading(true);
+    try {
+      if (paymentAction.mode === 'delete') {
+        await deleteAdminPayment(paymentAction.payment.id);
+        toast.success('Payment record, verification events, and receipts deleted permanently.');
+      } else {
+        await reverseAdminPayment(paymentAction.payment.id, reason?.trim() || '');
+        toast.success('Verified payment reversed and invoice balance recalculated.');
+      }
+      if (selected?.id === paymentAction.payment.id) {
+        setSelected(null);
+      }
+      setPaymentAction(null);
+      setPaymentSummary(null);
+      await loadPayments();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    } finally {
+      setActionLoading(false);
     }
   };
 
@@ -181,7 +233,7 @@ export default function AdminPaymentsPage() {
                       <td className="px-5 py-4">
                         <StatusBadge status={p.status} />
                       </td>
-                      <td className="px-5 py-4 text-right">
+                      <td className="px-5 py-4 text-right space-x-2 whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => openVerifyModal(p)}
@@ -189,6 +241,24 @@ export default function AdminPaymentsPage() {
                         >
                           <Eye className="h-3.5 w-3.5" />
                           Inspect
+                        </button>
+                        {p.status === 'APPROVED' && (
+                          <button
+                            type="button"
+                            onClick={() => setPaymentAction({ mode: 'reverse', payment: p })}
+                            className="inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                          >
+                            <Ban className="h-3.5 w-3.5" />
+                            Reverse
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => void openDeletePaymentModal(p)}
+                          className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Delete
                         </button>
                       </td>
                     </tr>
@@ -321,16 +391,98 @@ export default function AdminPaymentsPage() {
                 </div>
               </div>
             ) : (
-              <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
-                Current status: <StatusBadge status={selected.status} />
-                {selected.rejectionReason && (
-                  <p className="mt-2 text-rose-700">Reason: {selected.rejectionReason}</p>
-                )}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
+                <div>
+                  Current status: <StatusBadge status={selected.status} />
+                  {selected.rejectionReason && (
+                    <p className="mt-2 text-rose-700">Reason: {selected.rejectionReason}</p>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {selected.status === 'APPROVED' && (
+                    <button
+                      type="button"
+                      onClick={() => setPaymentAction({ mode: 'reverse', payment: selected })}
+                      className="inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                    >
+                      <Ban className="h-3.5 w-3.5" />
+                      Reverse Verified Payment
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void openDeletePaymentModal(selected)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete Permanently
+                  </button>
+                </div>
               </div>
             )}
           </div>
         )}
       </Modal>
+
+      <DeleteConfirmationModal
+        open={Boolean(paymentAction)}
+        onClose={() => {
+          setPaymentAction(null);
+          setPaymentSummary(null);
+        }}
+        onConfirm={handleConfirmPaymentAction}
+        loading={actionLoading}
+        detailsLoading={paymentAction?.mode === 'delete' ? summaryLoading : false}
+        title={
+          paymentAction?.mode === 'reverse'
+            ? 'Reverse Verified Payment?'
+            : 'Permanently Delete Payment Record?'
+        }
+        message={
+          paymentAction?.mode === 'reverse'
+            ? 'Reversing marks this payment REJECTED with your reason, appends a verification audit event, and recalculates invoice balances without deleting the submission.'
+            : 'This will permanently delete this payment record, its verification history, and its uploaded receipt files, and recalculate the parent invoice balance.'
+        }
+        recordType={
+          paymentAction?.mode === 'reverse'
+            ? 'Verified Payment (Financial Reversal)'
+            : 'Payment Record'
+        }
+        recordName={
+          paymentAction
+            ? `${paymentAction.payment.currencyCode} ${paymentAction.payment.amount} · Ref ${paymentAction.payment.transactionReference}`
+            : ''
+        }
+        details={
+          paymentAction?.mode === 'delete' && paymentSummary
+            ? [
+                { label: 'Invoice', value: paymentSummary.invoiceNumber },
+                { label: 'Status', value: paymentSummary.status },
+                { label: 'Uploaded Receipts', value: paymentSummary.counts.receipts },
+                {
+                  label: 'Verification Events',
+                  value: paymentSummary.counts.paymentVerificationEvents,
+                },
+              ]
+            : undefined
+        }
+        confirmLabel={paymentAction?.mode === 'reverse' ? 'Reverse Payment' : 'Permanently Delete'}
+        requireTypedDelete
+        requireReason={paymentAction?.mode === 'reverse'}
+        reasonLabel="Reversal Reason (Minimum 5 characters)"
+        reasonPlaceholder="e.g., Bank transfer bounced or misattributed to wrong invoice"
+        consequences={
+          paymentAction?.mode === 'reverse'
+            ? [
+                'Records an immutable PaymentVerificationEvent audit entry.',
+                'Recalculates invoice amountPaid, balanceDue, status, and booking payment state.',
+              ]
+            : [
+                'Permanently deletes this payment submission, verification events, and private receipt files.',
+                'Recalculates parent invoice amountPaid, balanceDue, status, and booking payment state.',
+              ]
+        }
+      />
     </DashboardLayout>
   );
 }

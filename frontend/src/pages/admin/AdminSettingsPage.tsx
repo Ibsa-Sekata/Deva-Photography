@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { CalendarOff, Clock, Loader2, Plus, Save, Settings, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import DeleteConfirmationModal from '../../components/common/DeleteConfirmationModal';
 import PageHeader from '../../components/common/PageHeader';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { fetchStudioSettings, updateStudioSettings } from '../../services/admin.service';
@@ -47,6 +48,8 @@ export default function AdminSettingsPage() {
   const [newBlockedDate, setNewBlockedDate] = useState('');
   const [newBlockedReason, setNewBlockedReason] = useState('');
   const [blockingSaving, setBlockingSaving] = useState(false);
+  const [blockedDateToDelete, setBlockedDateToDelete] = useState<StudioBlockedDate | null>(null);
+  const [removingBlockedDate, setRemovingBlockedDate] = useState(false);
 
   const {
     register,
@@ -155,13 +158,18 @@ export default function AdminSettingsPage() {
     }
   };
 
-  const handleRemoveBlockedDate = async (id: string) => {
+  const handleRemoveBlockedDate = async () => {
+    if (!blockedDateToDelete) return;
+    setRemovingBlockedDate(true);
     try {
-      await removeAdminBlockedDate(id);
-      setBlockedDates((prev) => prev.filter((b) => b.id !== id));
+      await removeAdminBlockedDate(blockedDateToDelete.id);
+      setBlockedDates((prev) => prev.filter((b) => b.id !== blockedDateToDelete.id));
       toast.success('Blocked date removed.');
+      setBlockedDateToDelete(null);
     } catch (err) {
       toast.error(getApiErrorMessage(err));
+    } finally {
+      setRemovingBlockedDate(false);
     }
   };
 
@@ -407,11 +415,11 @@ export default function AdminSettingsPage() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => void handleRemoveBlockedDate(b.id)}
+                    onClick={() => setBlockedDateToDelete(b)}
                     className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    Remove
+                    Delete
                   </button>
                 </div>
               ))}
@@ -419,6 +427,27 @@ export default function AdminSettingsPage() {
           )}
         </div>
       </div>
+
+      <DeleteConfirmationModal
+        open={Boolean(blockedDateToDelete)}
+        onClose={() => setBlockedDateToDelete(null)}
+        onConfirm={handleRemoveBlockedDate}
+        loading={removingBlockedDate}
+        title="Delete Blocked Date?"
+        recordType="Studio Blocked Date"
+        recordName={
+          blockedDateToDelete
+            ? `${new Date(blockedDateToDelete.blockedDate).toISOString().slice(0, 10)}${
+                blockedDateToDelete.reason ? ` (${blockedDateToDelete.reason})` : ''
+              }`
+            : ''
+        }
+        confirmLabel="Delete Blocked Date"
+        consequences={[
+          'Removes this holiday / unavailability override from the studio calendar.',
+          'Customers will immediately be able to request bookings on this date if it is a working day.',
+        ]}
+      />
     </DashboardLayout>
   );
 }

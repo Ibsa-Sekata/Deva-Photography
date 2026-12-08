@@ -34,6 +34,12 @@ router.get(
   bookingController.getAdminBooking
 );
 
+router.get(
+  '/:id/delete-summary',
+  validate({ params: idParamSchema }),
+  bookingController.getBookingDeleteSummary
+);
+
 router.patch(
   '/:id/decision',
   validate({ params: idParamSchema, body: adminBookingDecisionSchema }),
@@ -68,6 +74,12 @@ router.patch(
   '/:id/notes',
   validate({ params: idParamSchema, body: adminBookingNotesSchema }),
   bookingController.updateInternalNotes
+);
+
+router.delete(
+  '/:id',
+  validate({ params: idParamSchema }),
+  bookingController.deleteBooking
 );
 
 export default router;

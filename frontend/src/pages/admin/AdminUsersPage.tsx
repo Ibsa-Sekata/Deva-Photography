@@ -6,11 +6,13 @@ import {
   Plus,
   Search,
   ShieldCheck,
+  Trash2,
   UserCheck,
   UserMinus,
   Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import DeleteConfirmationModal from '../../components/common/DeleteConfirmationModal';
 import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
 import PageHeader from '../../components/common/PageHeader';
@@ -21,9 +23,12 @@ import DashboardLayout from '../../layouts/DashboardLayout';
 import {
   createAdminUser,
   deactivateAdminUser,
+  deleteAdminUser,
+  fetchAdminUserDeleteSummary,
   fetchAdminUsers,
   reactivateAdminUser,
   updateAdminUser,
+  type UserDeleteSummary,
 } from '../../services/admin.service';
 import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import type { User, UserRole } from '../../types';
@@ -51,6 +56,9 @@ export default function AdminUsersPage() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
+  const [deleteSummary, setDeleteSummary] = useState<UserDeleteSummary | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search), 300);
@@ -175,7 +183,7 @@ export default function AdminUsersPage() {
     try {
       if (u.isActive) {
         await deactivateAdminUser(u.id);
-        toast.success(`${u.fullName} has been deactivated.`);
+        toast.success(`${u.fullName} has been archived / deactivated.`);
       } else {
         await reactivateAdminUser(u.id);
         toast.success(`${u.fullName} has been reactivated.`);
@@ -183,6 +191,33 @@ export default function AdminUsersPage() {
       await loadUsers();
     } catch (err) {
       toast.error(getApiErrorMessage(err, 'Failed to update account status.'));
+    }
+  };
+
+  const openDeleteModal = async (u: User) => {
+    setDeleteTarget(u);
+    setDeleteSummary(null);
+    setSummaryLoading(true);
+    try {
+      const summary = await fetchAdminUserDeleteSummary(u.id);
+      setDeleteSummary(summary);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Failed to load associated record counts.'));
+    } finally {
+      setSummaryLoading(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      await deleteAdminUser(deleteTarget.id);
+      toast.success(`User account "${deleteTarget.fullName}" and associated records deleted permanently.`);
+      setDeleteTarget(null);
+      setDeleteSummary(null);
+      await loadUsers();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Unable to delete account.'));
     }
   };
 
@@ -232,7 +267,7 @@ export default function AdminUsersPage() {
             >
               <option value="">All Statuses</option>
               <option value="true">Active</option>
-              <option value="false">Inactive</option>
+              <option value="false">Archived / Inactive</option>
             </select>
           </div>
         </div>
@@ -294,7 +329,7 @@ export default function AdminUsersPage() {
                           <StatusBadge status={u.isActive ? 'ACTIVE' : 'INACTIVE'} />
                         </td>
                         <td className="px-5 py-4">
-                          <div className="flex justify-end gap-2">
+                          <div className="flex flex-wrap justify-end gap-2">
                             <button
                               type="button"
                               onClick={() => openEditModal(u)}
@@ -304,27 +339,37 @@ export default function AdminUsersPage() {
                               Edit
                             </button>
                             {!isSelf && !isPrimaryAdmin && (
-                              <button
-                                type="button"
-                                onClick={() => handleToggleActive(u)}
-                                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
-                                  u.isActive
-                                    ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
-                                    : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                                }`}
-                              >
-                                {u.isActive ? (
-                                  <>
-                                    <UserMinus className="h-3.5 w-3.5" />
-                                    Deactivate
-                                  </>
-                                ) : (
-                                  <>
-                                    <UserCheck className="h-3.5 w-3.5" />
-                                    Reactivate
-                                  </>
-                                )}
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleActive(u)}
+                                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                                    u.isActive
+                                      ? 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100'
+                                      : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                  }`}
+                                >
+                                  {u.isActive ? (
+                                    <>
+                                      <UserMinus className="h-3.5 w-3.5" />
+                                      Archive
+                                    </>
+                                  ) : (
+                                    <>
+                                      <UserCheck className="h-3.5 w-3.5" />
+                                      Restore
+                                    </>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void openDeleteModal(u)}
+                                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                  Delete
+                                </button>
+                              </>
                             )}
                           </div>
                         </td>
@@ -464,6 +509,49 @@ export default function AdminUsersPage() {
           </div>
         </form>
       </Modal>
+      <DeleteConfirmationModal
+        open={Boolean(deleteTarget)}
+        onClose={() => {
+          setDeleteTarget(null);
+          setDeleteSummary(null);
+        }}
+        onConfirm={handleConfirmDelete}
+        title={
+          deleteTarget?.role === 'CUSTOMER'
+            ? 'Permanently Delete Customer?'
+            : 'Permanently Delete Admin Account?'
+        }
+        message={
+          deleteTarget?.role === 'CUSTOMER'
+            ? 'This action will permanently delete this customer and all associated records, including bookings, appointments, invoices, payments, statements, quotations, contracts, delivery records, feedback, and uploaded receipts. This operation cannot be undone.'
+            : 'This action will permanently delete this secondary Admin account while preserving existing audit logs and studio records.'
+        }
+        recordName={
+          deleteTarget
+            ? `${deleteTarget.fullName}${deleteTarget.phone ? ` (${deleteTarget.phone})` : ''}`
+            : ''
+        }
+        recordType={deleteTarget?.role === 'CUSTOMER' ? 'Customer Account' : 'Admin Account'}
+        detailsLoading={summaryLoading}
+        details={
+          deleteSummary
+            ? [
+                { label: 'Full Name', value: deleteSummary.fullName },
+                { label: 'Phone', value: deleteSummary.phone || '—' },
+                { label: 'Bookings', value: deleteSummary.counts.bookings },
+                { label: 'Invoices', value: deleteSummary.counts.invoices },
+                { label: 'Payments', value: deleteSummary.counts.payments },
+                { label: 'Other Associated Records', value: deleteSummary.counts.otherRecords },
+              ]
+            : undefined
+        }
+        consequences={[
+          'All dependent bookings, appointments, invoices, payments, receipts, statements, quotations, contracts, deliveries, feedback, and notifications for this user are permanently removed.',
+          'An Admin deletion audit record is retained for compliance.',
+        ]}
+        confirmLabel="Permanently Delete"
+        requireTypedDelete
+      />
     </DashboardLayout>
   );
 }

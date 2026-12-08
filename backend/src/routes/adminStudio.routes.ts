@@ -54,6 +54,12 @@ router.patch(
   studioController.reactivateBankAccount
 );
 
+router.delete(
+  '/bank-accounts/:id',
+  validate({ params: idParamSchema }),
+  studioController.deleteBankAccount
+);
+
 router.get('/availability/blocked-dates', studioController.listBlockedDates);
 
 router.post(
@@ -69,5 +75,11 @@ router.delete(
 );
 
 router.get('/appointments', bookingController.listAppointmentsCalendar);
+
+router.delete(
+  '/appointments/:id',
+  validate({ params: idParamSchema }),
+  bookingController.deleteAppointment
+);
 
 export default router;

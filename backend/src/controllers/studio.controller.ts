@@ -132,3 +132,17 @@ export const getPublicAvailability = asyncHandler(async (req: Request, res: Resp
   const availability = await studioService.getPublicAvailability({ fromDate, toDate });
   res.status(200).json({ success: true, data: availability });
 });
+
+export const deleteBankAccount = asyncHandler(async (req: Request, res: Response) => {
+  const accountId = req.params.id as unknown as bigint;
+  const result = await studioService.deleteBankAccountByAdmin({
+    adminUserId: req.user!.userId,
+    accountId,
+    ipAddress: req.ip,
+  });
+  res.status(200).json({
+    success: true,
+    message: `Bank account (${result.bankName}) deleted permanently.`,
+    data: result,
+  });
+});

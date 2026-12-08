@@ -335,13 +335,127 @@ export async function readPrivateFileBuffer(relativePath: string): Promise<Buffe
   }
 }
 
-export async function removePrivateFile(relativePath: string): Promise<void> {
+const PENDING_FILE_CLEANUPS = new Set<string>();
+let scheduledCleanupTimer: NodeJS.Timeout | null = null;
+
+function waitMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function unlinkPrivateFileOnce(relativePath: string): Promise<void> {
+  const fullPath = resolvePrivateUploadPath(relativePath);
   try {
-    const fullPath = resolvePrivateUploadPath(relativePath);
     await fs.unlink(fullPath);
-  } catch {
-    // Ignore cleanup errors if file does not exist
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code === 'ENOENT') {
+      return;
+    }
+    throw err;
   }
+}
+
+export function getPendingFileCleanups(): string[] {
+  return Array.from(PENDING_FILE_CLEANUPS);
+}
+
+export async function retryPendingFileCleanups(): Promise<{
+  cleared: string[];
+  remaining: string[];
+}> {
+  const queued = Array.from(PENDING_FILE_CLEANUPS);
+  const cleared: string[] = [];
+
+  for (const relativePath of queued) {
+    try {
+      await unlinkPrivateFileOnce(relativePath);
+      PENDING_FILE_CLEANUPS.delete(relativePath);
+      cleared.push(relativePath);
+    } catch (err) {
+      console.error('[file-cleanup-retry-failed]', {
+        relativePath,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  return {
+    cleared,
+    remaining: Array.from(PENDING_FILE_CLEANUPS),
+  };
+}
+
+function scheduleBackgroundCleanupRetry(): void {
+  if (scheduledCleanupTimer || PENDING_FILE_CLEANUPS.size === 0) {
+    return;
+  }
+  scheduledCleanupTimer = setTimeout(() => {
+    scheduledCleanupTimer = null;
+    void retryPendingFileCleanups().then(({ remaining }) => {
+      if (remaining.length > 0 && process.env.NODE_ENV !== 'test') {
+        scheduleBackgroundCleanupRetry();
+      }
+    });
+  }, 5000);
+  scheduledCleanupTimer.unref();
+}
+
+export async function removePrivateFile(
+  relativePath: string,
+  options?: { context?: string; maxAttempts?: number; retryDelayMs?: number }
+): Promise<boolean> {
+  if (!relativePath || !relativePath.trim()) {
+    return true;
+  }
+
+  const maxAttempts = options?.maxAttempts ?? 3;
+  const retryDelayMs = options?.retryDelayMs ?? (process.env.NODE_ENV === 'test' ? 10 : 150);
+  let lastError: unknown = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      await unlinkPrivateFileOnce(relativePath);
+      PENDING_FILE_CLEANUPS.delete(relativePath);
+      return true;
+    } catch (err) {
+      lastError = err;
+      if (attempt < maxAttempts && retryDelayMs > 0) {
+        await waitMs(retryDelayMs);
+      }
+    }
+  }
+
+  PENDING_FILE_CLEANUPS.add(relativePath);
+  console.error('[file-cleanup-failed]', {
+    context: options?.context ?? 'private-file-delete',
+    relativePath,
+    attempts: maxAttempts,
+    error: lastError instanceof Error ? lastError.message : String(lastError),
+  });
+  scheduleBackgroundCleanupRetry();
+  return false;
+}
+
+export async function removePrivateFiles(
+  relativePaths: Array<string | null | undefined>,
+  options?: { context?: string; maxAttempts?: number; retryDelayMs?: number }
+): Promise<{ deletedCount: number; failedPaths: string[] }> {
+  const unique = Array.from(
+    new Set(relativePaths.filter((p): p is string => typeof p === 'string' && p.trim().length > 0))
+  );
+  let deletedCount = 0;
+  const failedPaths: string[] = [];
+
+  for (const filePath of unique) {
+    const ok = await removePrivateFile(filePath, options);
+    if (ok) {
+      deletedCount += 1;
+    } else {
+      failedPaths.push(filePath);
+    }
+  }
+
+  return { deletedCount, failedPaths };
 }
 
 export async function sendPrivateFile(

@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { AppError } from '../utils/AppError';
 import { serializeData } from '../utils/serializer';
+import { removePrivateFiles } from '../utils/upload';
 import {
   CreatePackageInput,
   CreateServiceInput,
@@ -9,6 +10,11 @@ import {
   UpdateServiceInput,
 } from '../validators/service.validator';
 import { recordAuditLog } from './audit.service';
+import {
+  deleteBookingSubtreesInTx,
+  getPackageDeleteSummary,
+  getServiceDeleteSummary,
+} from './cascadeDelete.helpers';
 
 function toDecimal(value: number): Prisma.Decimal {
   return new Prisma.Decimal(value.toFixed(2));
@@ -329,4 +335,124 @@ export async function setPackageActiveStatus(input: {
   });
 
   return serializeData(updated);
+}
+
+export { getServiceDeleteSummary, getPackageDeleteSummary };
+
+export async function deleteServiceByAdmin(input: {
+  adminUserId: bigint;
+  serviceId: bigint;
+  ipAddress?: string;
+}) {
+  const deleted = await prisma.$transaction(async (tx) => {
+    const existing = await tx.service.findUnique({
+      where: { id: input.serviceId },
+      include: { packages: true },
+    });
+    if (!existing) {
+      throw AppError.notFound('Service not found.', 'SERVICE_NOT_FOUND');
+    }
+
+    const dependentBookings = await tx.booking.findMany({
+      where: {
+        OR: [
+          { serviceId: existing.id },
+          { package: { serviceId: existing.id } },
+        ],
+      },
+      select: { id: true },
+    });
+
+    const bookingRes = await deleteBookingSubtreesInTx(
+      tx,
+      dependentBookings.map((b) => b.id)
+    );
+
+    await tx.servicePackage.deleteMany({ where: { serviceId: existing.id } });
+    await tx.service.delete({ where: { id: existing.id } });
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: 'SERVICE_DELETED',
+      entityType: 'services',
+      entityId: existing.id,
+      oldValues: {
+        name: existing.name,
+        basePrice: existing.basePrice,
+        packagesRemovedCount: existing.packages.length,
+        deletionType: 'CASCADING_PERMANENT_DELETE',
+        deletedCounts: bookingRes.counts,
+      },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    return {
+      deletedServiceId: existing.id,
+      name: existing.name,
+      deletedCounts: {
+        ...bookingRes.counts,
+        packages: existing.packages.length,
+      },
+      filePaths: bookingRes.filePaths,
+    };
+  });
+
+  if (deleted.filePaths.length > 0) {
+    await removePrivateFiles(deleted.filePaths, {
+      context: `delete-service:${deleted.deletedServiceId.toString()}`,
+    });
+  }
+
+  return serializeData({
+    deletedServiceId: deleted.deletedServiceId,
+    name: deleted.name,
+    deletedCounts: deleted.deletedCounts,
+  });
+}
+
+export async function deletePackageByAdmin(input: {
+  adminUserId: bigint;
+  packageId: bigint;
+  ipAddress?: string;
+}) {
+  const deleted = await prisma.$transaction(async (tx) => {
+    const existing = await tx.servicePackage.findUnique({
+      where: { id: input.packageId },
+    });
+    if (!existing) {
+      throw AppError.notFound('Package not found.', 'PACKAGE_NOT_FOUND');
+    }
+
+    // Preserve customer bookings/invoices by detaching the optional packageId reference
+    const unlinkedBookings = await tx.booking.updateMany({
+      where: { packageId: existing.id },
+      data: { packageId: null },
+    });
+
+    await tx.servicePackage.delete({ where: { id: existing.id } });
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: 'PACKAGE_DELETED',
+      entityType: 'service_packages',
+      entityId: existing.id,
+      oldValues: {
+        serviceId: existing.serviceId,
+        name: existing.name,
+        price: existing.price,
+        unlinkedBookingsCount: unlinkedBookings.count,
+      },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    return {
+      deletedPackageId: existing.id,
+      name: existing.name,
+      unlinkedBookingsCount: unlinkedBookings.count,
+    };
+  });
+
+  return serializeData(deleted);
 }

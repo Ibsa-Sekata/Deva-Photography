@@ -125,3 +125,31 @@ export const respondToContract = asyncHandler(async (req: Request, res: Response
     data: { contract },
   });
 });
+
+export const deleteQuotation = asyncHandler(async (req: Request, res: Response) => {
+  const quotationId = req.params.id as unknown as bigint;
+  const result = await qcService.deleteQuotationByAdmin({
+    adminUserId: req.user!.userId,
+    quotationId,
+    ipAddress: req.ip,
+  });
+  res.status(200).json({
+    success: true,
+    message: `Quotation ${result.quotationNumber} deleted permanently.`,
+    data: result,
+  });
+});
+
+export const deleteContract = asyncHandler(async (req: Request, res: Response) => {
+  const contractId = req.params.id as unknown as bigint;
+  const result = await qcService.deleteContractByAdmin({
+    adminUserId: req.user!.userId,
+    contractId,
+    ipAddress: req.ip,
+  });
+  res.status(200).json({
+    success: true,
+    message: `Contract ${result.contractNumber} deleted permanently.`,
+    data: result,
+  });
+});

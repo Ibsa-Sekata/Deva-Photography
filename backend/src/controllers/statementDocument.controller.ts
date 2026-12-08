@@ -68,3 +68,31 @@ export const downloadInvoicePdf = asyncHandler(async (req: Request, res: Respons
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.send(pdf.buffer);
 });
+
+export const supersedeStatement = asyncHandler(async (req: Request, res: Response) => {
+  const statementId = req.params.id as unknown as bigint;
+  const statement = await statementService.supersedeStatementByAdmin({
+    adminUserId: req.user!.userId,
+    statementId,
+    ipAddress: req.ip,
+  });
+  res.status(200).json({
+    success: true,
+    message: `Statement ${statement.statementNumber} archived (superseded).`,
+    data: { statement },
+  });
+});
+
+export const deleteStatement = asyncHandler(async (req: Request, res: Response) => {
+  const statementId = req.params.id as unknown as bigint;
+  const result = await statementService.deleteStatementByAdmin({
+    adminUserId: req.user!.userId,
+    statementId,
+    ipAddress: req.ip,
+  });
+  res.status(200).json({
+    success: true,
+    message: `Booking statement ${result.statementNumber} deleted permanently.`,
+    data: result,
+  });
+});

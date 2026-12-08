@@ -779,3 +779,126 @@ export async function respondToContract(input: {
 
   return serializeData(updated.saved);
 }
+
+export async function deleteQuotationByAdmin(input: {
+  adminUserId: bigint;
+  quotationId: bigint;
+  ipAddress?: string;
+}) {
+  const deleted = await prisma.$transaction(async (tx) => {
+    const existing = await tx.quotation.findUnique({
+      where: { id: input.quotationId },
+      include: {
+        booking: {
+          include: {
+            quotations: { select: { id: true, status: true } },
+          },
+        },
+      },
+    });
+    if (!existing) {
+      throw AppError.notFound('Quotation not found.', 'QUOTATION_NOT_FOUND');
+    }
+
+    await tx.quotation.delete({ where: { id: existing.id } });
+
+    const remainingAccepted = existing.booking.quotations.some(
+      (q) => q.id !== existing.id && q.status === QuotationStatus.ACCEPTED
+    );
+    const remainingSent = existing.booking.quotations.some(
+      (q) => q.id !== existing.id && q.status === QuotationStatus.SENT
+    );
+    if (existing.booking.status === BookingStatus.QUOTATION_SENT && !remainingSent) {
+      await tx.booking.update({
+        where: { id: existing.bookingId },
+        data: { status: BookingStatus.AWAITING_QUOTATION },
+      });
+    } else if (existing.booking.status === BookingStatus.QUOTATION_ACCEPTED && !remainingAccepted) {
+      await tx.booking.update({
+        where: { id: existing.bookingId },
+        data: {
+          status: remainingSent
+            ? BookingStatus.QUOTATION_SENT
+            : BookingStatus.AWAITING_QUOTATION,
+        },
+      });
+    }
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: 'QUOTATION_DELETED',
+      entityType: 'quotations',
+      entityId: existing.id,
+      oldValues: {
+        bookingId: existing.bookingId,
+        quotationNumber: existing.quotationNumber,
+        status: existing.status,
+        totalAmount: existing.totalAmount,
+      },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    return {
+      deletedQuotationId: existing.id,
+      quotationNumber: existing.quotationNumber,
+    };
+  });
+
+  return serializeData(deleted);
+}
+
+export async function deleteContractByAdmin(input: {
+  adminUserId: bigint;
+  contractId: bigint;
+  ipAddress?: string;
+}) {
+  const deleted = await prisma.$transaction(async (tx) => {
+    const existing = await tx.contract.findUnique({
+      where: { id: input.contractId },
+      include: {
+        booking: {
+          select: { id: true, status: true, bookingType: true },
+        },
+      },
+    });
+    if (!existing) {
+      throw AppError.notFound('Contract not found.', 'CONTRACT_NOT_FOUND');
+    }
+
+    await tx.contract.delete({ where: { id: existing.id } });
+
+    if (existing.booking.status === BookingStatus.AWAITING_CONTRACT) {
+      await tx.booking.update({
+        where: { id: existing.bookingId },
+        data: {
+          status:
+            existing.booking.bookingType === BookingType.CUSTOM
+              ? BookingStatus.QUOTATION_ACCEPTED
+              : BookingStatus.APPROVED,
+        },
+      });
+    }
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: 'CONTRACT_DELETED',
+      entityType: 'contracts',
+      entityId: existing.id,
+      oldValues: {
+        bookingId: existing.bookingId,
+        contractNumber: existing.contractNumber,
+        status: existing.status,
+      },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    return {
+      deletedContractId: existing.id,
+      contractNumber: existing.contractNumber,
+    };
+  });
+
+  return serializeData(deleted);
+}

@@ -4,6 +4,7 @@ import { AppError } from '../utils/AppError';
 import { buildTelegramLink } from '../utils/contact';
 import { generateReferenceCode } from '../utils/refCode';
 import { serializeData } from '../utils/serializer';
+import { removePrivateFiles } from '../utils/upload';
 import {
   AdminBookingDecisionInput,
   AdminBookingNotesInput,
@@ -17,6 +18,10 @@ import {
 } from '../validators/booking.validator';
 import { recordAuditLog } from './audit.service';
 import { createInvoiceInTx } from './billingPayment.service';
+import {
+  deleteBookingSubtreesInTx,
+  getBookingDeleteSummary,
+} from './cascadeDelete.helpers';
 import {
   notifyActiveAdmins,
   requireCustomerProfileId,
@@ -1316,4 +1321,119 @@ export async function listAppointmentsCalendarByAdmin(query: {
     blockedDates,
     appointments: bookings.map((b) => enrichBookingTelegram(b)),
   });
+}
+
+export { getBookingDeleteSummary };
+
+export async function deleteBookingByAdmin(input: {
+  adminUserId: bigint;
+  bookingId: bigint;
+  ipAddress?: string;
+}) {
+  const deleted = await prisma.$transaction(async (tx) => {
+    const existing = await tx.booking.findUnique({
+      where: { id: input.bookingId },
+      include: {
+        customer: { include: { user: { select: { fullName: true, phone: true } } } },
+      },
+    });
+
+    if (!existing) {
+      throw AppError.notFound('Booking not found.', 'BOOKING_NOT_FOUND');
+    }
+
+    const { counts, filePaths } = await deleteBookingSubtreesInTx(tx, [existing.id]);
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: 'BOOKING_DELETED',
+      entityType: 'bookings',
+      entityId: existing.id,
+      oldValues: {
+        bookingNumber: existing.bookingNumber,
+        status: existing.status,
+        bookingType: existing.bookingType,
+        requestedDate: existing.requestedDate.toISOString().slice(0, 10),
+        customerName: existing.customer.user.fullName,
+        customerPhone: existing.customer.user.phone,
+        deletionType: 'CASCADING_PERMANENT_DELETE',
+        deletedCounts: counts,
+      },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    return {
+      deletedBookingId: existing.id,
+      bookingNumber: existing.bookingNumber,
+      deletedCounts: counts,
+      filePaths,
+    };
+  });
+
+  if (deleted.filePaths.length > 0) {
+    await removePrivateFiles(deleted.filePaths, {
+      context: `delete-booking:${deleted.deletedBookingId.toString()}`,
+    });
+  }
+
+  return serializeData({
+    deletedBookingId: deleted.deletedBookingId,
+    bookingNumber: deleted.bookingNumber,
+    deletedCounts: deleted.deletedCounts,
+  });
+}
+
+export async function deleteAppointmentByAdmin(input: {
+  adminUserId: bigint;
+  bookingId: bigint;
+  ipAddress?: string;
+}) {
+  const updated = await prisma.$transaction(async (tx) => {
+    const existing = await tx.booking.findUnique({
+      where: { id: input.bookingId },
+    });
+    if (!existing) {
+      throw AppError.notFound('Appointment booking not found.', 'BOOKING_NOT_FOUND');
+    }
+
+    const saved = await tx.booking.update({
+      where: { id: existing.id },
+      data: {
+        requestedStartTime: null,
+        durationMinutes: null,
+        proposedDate: null,
+        proposedStartTime: null,
+        proposedBy: null,
+        proposedAt: null,
+        proposalNotes: null,
+        status: BookingStatus.CANCELLED,
+        rescheduleCancelNotes: 'Appointment removed from calendar by Admin.',
+      },
+      include: bookingInclude,
+    });
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: 'APPOINTMENT_DELETED',
+      entityType: 'bookings',
+      entityId: existing.id,
+      oldValues: {
+        bookingNumber: existing.bookingNumber,
+        status: existing.status,
+        requestedDate: existing.requestedDate.toISOString().slice(0, 10),
+        requestedStartTime: existing.requestedStartTime?.toISOString() ?? null,
+      },
+      newValues: {
+        status: BookingStatus.CANCELLED,
+        requestedStartTime: null,
+      },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    return saved;
+  });
+
+  return serializeData(enrichBookingTelegram(updated));
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2, Plus, Search, Send } from 'lucide-react';
+import { Loader2, Plus, Search, Send, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import DeleteConfirmationModal from '../../components/common/DeleteConfirmationModal';
 import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
 import PageHeader from '../../components/common/PageHeader';
@@ -10,6 +11,7 @@ import DashboardLayout from '../../layouts/DashboardLayout';
 import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import { fetchAdminBookings } from '../../services/booking.service';
 import {
+  deleteAdminDelivery,
   fetchAdminDeliveries,
   upsertAdminBookingDelivery,
 } from '../../services/delivery.service';
@@ -46,6 +48,7 @@ export default function AdminDeliveriesPage() {
   const [deliveryNotes, setDeliveryNotes] = useState('');
   const [failureReason, setFailureReason] = useState('');
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<ExternalDelivery | null>(null);
 
   useEffect(() => {
     const t = window.setTimeout(() => setDebouncedSearch(search), 300);
@@ -120,6 +123,20 @@ export default function AdminDeliveriesPage() {
       toast.error(getApiErrorMessage(err));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      await deleteAdminDelivery(deleteTarget.id);
+      toast.success(
+        `Delivery tracking record for ${deleteTarget.booking?.bookingNumber ?? 'booking'} deleted.`
+      );
+      setDeleteTarget(null);
+      await loadData();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
     }
   };
 
@@ -199,7 +216,7 @@ export default function AdminDeliveriesPage() {
                     <th className="px-5 py-3.5">Channel</th>
                     <th className="px-5 py-3.5">Status</th>
                     <th className="px-5 py-3.5">Notes / Timestamp</th>
-                    <th className="px-5 py-3.5 text-right">Update</th>
+                    <th className="px-5 py-3.5 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
@@ -247,13 +264,21 @@ export default function AdminDeliveriesPage() {
                           <p className="text-rose-600 font-medium">Issue: {d.failureReason}</p>
                         )}
                       </td>
-                      <td className="px-5 py-4 text-right">
+                      <td className="px-5 py-4 text-right whitespace-nowrap space-x-2">
                         <button
                           type="button"
                           onClick={() => openEditModal(d)}
                           className="studio-btn-outline px-3 py-1.5 text-xs"
                         >
                           Update Status
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(d)}
+                          className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Delete
                         </button>
                       </td>
                     </tr>
@@ -369,6 +394,17 @@ export default function AdminDeliveriesPage() {
           </div>
         </form>
       </Modal>
+
+      <DeleteConfirmationModal
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        recordName={`${deleteTarget?.booking?.bookingNumber ?? 'Booking'} (${deleteTarget?.channel ?? 'TELEGRAM'})`}
+        recordType="External Delivery Record"
+        details={deleteTarget ? [{ label: 'Status', value: deleteTarget.status }] : undefined}
+        consequences="Permanently deletes this delivery tracking entry while keeping the booking and customer intact."
+        confirmLabel="Permanently Delete"
+      />
     </DashboardLayout>
   );
 }

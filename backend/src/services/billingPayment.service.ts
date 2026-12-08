@@ -12,15 +12,29 @@ import { AppError } from '../utils/AppError';
 import { buildTelegramLink } from '../utils/contact';
 import { generateReferenceCode } from '../utils/refCode';
 import { serializeData } from '../utils/serializer';
-import { removePrivateFile, saveValidatedReceiptFile } from '../utils/upload';
+import {
+  removePrivateFile,
+  removePrivateFiles,
+  saveValidatedReceiptFile,
+} from '../utils/upload';
 import {
   CreateInvoiceInput,
   CreatePaymentClaimInput,
   ListAdminPaymentsQuery,
   ListInvoicesQuery,
+  ReversePaymentInput,
   VerifyPaymentInput,
+  VoidInvoiceInput,
 } from '../validators/billingPayment.validator';
 import { recordAuditLog } from './audit.service';
+import {
+  deleteInvoiceSubtreesInTx,
+  deletePaymentSubtreesInTx,
+  getInvoiceDeleteSummary,
+  getPaymentDeleteSummary,
+  recalculateInvoiceAndBookingAfterPaymentChangeInTx,
+  syncBookingStatusAfterInvoiceDeletionInTx,
+} from './cascadeDelete.helpers';
 import {
   notifyActiveAdmins,
   requireCustomerProfileId,
@@ -1003,4 +1017,375 @@ export async function getAuthorizedReceiptForDownload(input: {
     mimeType: receipt.mimeType,
     originalFilename: receipt.originalFilename,
   };
+}
+
+export { getInvoiceDeleteSummary, getPaymentDeleteSummary };
+
+export async function deleteInvoiceByAdmin(input: {
+  adminUserId: bigint;
+  invoiceId: bigint;
+  ipAddress?: string;
+}) {
+  const deleted = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "invoices" WHERE id = ${input.invoiceId} FOR UPDATE`;
+
+    const existing = await tx.invoice.findUnique({
+      where: { id: input.invoiceId },
+      select: {
+        id: true,
+        bookingId: true,
+        invoiceNumber: true,
+        status: true,
+        totalAmount: true,
+        amountPaid: true,
+      },
+    });
+    if (!existing) {
+      throw AppError.notFound('Invoice not found.', 'INVOICE_NOT_FOUND');
+    }
+
+    const subtree = await deleteInvoiceSubtreesInTx(tx, [existing.id]);
+    await syncBookingStatusAfterInvoiceDeletionInTx(tx, existing.bookingId);
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: 'INVOICE_DELETED',
+      entityType: 'invoices',
+      entityId: existing.id,
+      oldValues: {
+        bookingId: existing.bookingId,
+        invoiceNumber: existing.invoiceNumber,
+        status: existing.status,
+        totalAmount: existing.totalAmount,
+        amountPaid: existing.amountPaid,
+        deletionType: 'CASCADING_PERMANENT_DELETE',
+        deletedPaymentsCount: subtree.deletedPaymentsCount,
+        deletedReceiptsCount: subtree.deletedReceiptsCount,
+        deletedEventsCount: subtree.deletedEventsCount,
+      },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    return {
+      deletedInvoiceId: existing.id,
+      invoiceNumber: existing.invoiceNumber,
+      deletedCounts: {
+        payments: subtree.deletedPaymentsCount,
+        receipts: subtree.deletedReceiptsCount,
+        paymentVerificationEvents: subtree.deletedEventsCount,
+      },
+      receiptPaths: subtree.receiptFilePaths,
+    };
+  });
+
+  if (deleted.receiptPaths.length > 0) {
+    await removePrivateFiles(deleted.receiptPaths, {
+      context: `delete-invoice:${deleted.deletedInvoiceId.toString()}`,
+    });
+  }
+
+  return serializeData({
+    deletedInvoiceId: deleted.deletedInvoiceId,
+    invoiceNumber: deleted.invoiceNumber,
+    deletedCounts: deleted.deletedCounts,
+  });
+}
+
+export async function voidInvoiceByAdmin(input: {
+  adminUserId: bigint;
+  invoiceId: bigint;
+  data: VoidInvoiceInput;
+  ipAddress?: string;
+}) {
+  const voided = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "invoices" WHERE id = ${input.invoiceId} FOR UPDATE`;
+
+    const existing = await tx.invoice.findUnique({
+      where: { id: input.invoiceId },
+      include: {
+        booking: true,
+        payments: { select: { id: true, status: true } },
+      },
+    });
+    if (!existing) {
+      throw AppError.notFound('Invoice not found.', 'INVOICE_NOT_FOUND');
+    }
+    if (existing.status === InvoiceStatus.VOID) {
+      throw AppError.badRequest('This invoice is already voided.', 'INVOICE_ALREADY_VOID');
+    }
+    if (existing.status === InvoiceStatus.DRAFT) {
+      throw AppError.badRequest(
+        'Draft invoices should be permanently deleted instead of voided.',
+        'INVOICE_IS_DRAFT'
+      );
+    }
+
+    const hasBlockingPayments =
+      existing.amountPaid.gt(0) ||
+      existing.payments.some(
+        (p) =>
+          p.status === PaymentStatus.APPROVED || p.status === PaymentStatus.UNDER_VERIFICATION
+      );
+
+    if (
+      existing.status === InvoiceStatus.PAID ||
+      existing.status === InvoiceStatus.PARTIALLY_PAID ||
+      hasBlockingPayments
+    ) {
+      throw AppError.conflict(
+        'Invoices with verified or pending payments cannot be voided directly. Reverse approved payments first.',
+        'INVOICE_HAS_PAYMENTS'
+      );
+    }
+
+    const updated = await tx.invoice.update({
+      where: { id: existing.id },
+      data: {
+        status: InvoiceStatus.VOID,
+        balanceDue: new Prisma.Decimal(0),
+      },
+      include: invoiceInclude,
+    });
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: 'INVOICE_VOIDED',
+      entityType: 'invoices',
+      entityId: existing.id,
+      oldValues: {
+        status: existing.status,
+        totalAmount: existing.totalAmount,
+        balanceDue: existing.balanceDue,
+      },
+      newValues: {
+        status: InvoiceStatus.VOID,
+        reason: input.data.reason,
+      },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    return updated;
+  });
+
+  return serializeData(voided);
+}
+
+export async function deleteUnverifiedPaymentByAdmin(input: {
+  adminUserId: bigint;
+  paymentId: bigint;
+  ipAddress?: string;
+}) {
+  const deleted = await prisma.$transaction(async (tx) => {
+    const existing = await tx.payment.findUnique({
+      where: { id: input.paymentId },
+      include: {
+        invoice: { select: { id: true, invoiceNumber: true } },
+      },
+    });
+    if (!existing) {
+      throw AppError.notFound('Payment record not found.', 'PAYMENT_NOT_FOUND');
+    }
+
+    const subtree = await deletePaymentSubtreesInTx(tx, [existing.id]);
+    await recalculateInvoiceAndBookingAfterPaymentChangeInTx(tx, existing.invoiceId);
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: 'PAYMENT_SUBMISSION_DELETED',
+      entityType: 'payments',
+      entityId: existing.id,
+      oldValues: {
+        invoiceId: existing.invoiceId,
+        invoiceNumber: existing.invoice.invoiceNumber,
+        amount: existing.amount,
+        bankName: existing.bankName,
+        transactionReference: existing.transactionReference,
+        status: existing.status,
+        deletionType: 'CASCADING_PERMANENT_DELETE',
+        deletedReceiptsCount: subtree.deletedReceiptsCount,
+        deletedEventsCount: subtree.deletedEventsCount,
+      },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    return {
+      deletedPaymentId: existing.id,
+      transactionReference: existing.transactionReference,
+      deletedCounts: {
+        receipts: subtree.deletedReceiptsCount,
+        paymentVerificationEvents: subtree.deletedEventsCount,
+      },
+      receiptPaths: subtree.receiptFilePaths,
+    };
+  });
+
+  if (deleted.receiptPaths.length > 0) {
+    await removePrivateFiles(deleted.receiptPaths, {
+      context: `delete-payment:${deleted.deletedPaymentId.toString()}`,
+    });
+  }
+
+  return serializeData({
+    deletedPaymentId: deleted.deletedPaymentId,
+    transactionReference: deleted.transactionReference,
+    deletedCounts: deleted.deletedCounts,
+  });
+}
+
+export async function reverseApprovedPaymentByAdmin(input: {
+  adminUserId: bigint;
+  paymentId: bigint;
+  data: ReversePaymentInput;
+  ipAddress?: string;
+}) {
+  const result = await prisma.$transaction(async (tx) => {
+    const pre = await tx.payment.findUnique({
+      where: { id: input.paymentId },
+      select: { id: true, invoiceId: true },
+    });
+    if (!pre) {
+      throw AppError.notFound('Payment record not found.', 'PAYMENT_NOT_FOUND');
+    }
+
+    await tx.$queryRaw`SELECT id FROM "invoices" WHERE id = ${pre.invoiceId} FOR UPDATE`;
+
+    const existing = await tx.payment.findUnique({
+      where: { id: pre.id },
+      include: {
+        invoice: { include: { booking: true } },
+        customer: { select: { userId: true } },
+      },
+    });
+    if (!existing) {
+      throw AppError.notFound('Payment record not found.', 'PAYMENT_NOT_FOUND');
+    }
+    if (existing.status !== PaymentStatus.APPROVED) {
+      throw AppError.conflict(
+        `Only APPROVED verified payments can be reversed (current status: ${existing.status}).`,
+        'INVALID_PAYMENT_STATE'
+      );
+    }
+
+    const reversalReason = `REVERSED: ${input.data.reason}`;
+
+    await tx.paymentVerificationEvent.create({
+      data: {
+        paymentId: existing.id,
+        adminUserId: input.adminUserId,
+        decision: VerificationDecision.REJECTED,
+        notes: reversalReason,
+        bankChecked: true,
+      },
+    });
+
+    const updatedPayment = await tx.payment.update({
+      where: { id: existing.id },
+      data: {
+        status: PaymentStatus.REJECTED,
+        rejectionReason: reversalReason,
+        verifiedBy: input.adminUserId,
+        verifiedAt: new Date(),
+      },
+      include: {
+        receipts: { orderBy: { uploadedAt: 'desc' } },
+        verificationEvents: { orderBy: { eventAt: 'desc' } },
+      },
+    });
+
+    const agg = await tx.payment.aggregate({
+      where: {
+        invoiceId: existing.invoiceId,
+        status: PaymentStatus.APPROVED,
+      },
+      _sum: { amount: true },
+    });
+
+    const amountPaid = (agg._sum.amount ?? new Prisma.Decimal(0)).toDecimalPlaces(2);
+    const balanceDue = Prisma.Decimal.max(
+      new Prisma.Decimal(0),
+      existing.invoice.totalAmount.minus(amountPaid)
+    ).toDecimalPlaces(2);
+
+    const nextInvoiceStatus = balanceDue.lte(0)
+      ? InvoiceStatus.PAID
+      : amountPaid.gt(0)
+        ? InvoiceStatus.PARTIALLY_PAID
+        : InvoiceStatus.ISSUED;
+
+    const updatedInvoice = await tx.invoice.update({
+      where: { id: existing.invoiceId },
+      data: {
+        amountPaid,
+        balanceDue,
+        status: nextInvoiceStatus,
+      },
+      include: { booking: true },
+    });
+
+    const booking = existing.invoice.booking;
+    if (
+      amountPaid.eq(0) &&
+      (booking.status === BookingStatus.PARTIALLY_PAID ||
+        booking.status === BookingStatus.CONFIRMED)
+    ) {
+      await tx.booking.update({
+        where: { id: booking.id },
+        data: { status: BookingStatus.AWAITING_PAYMENT },
+      });
+    } else if (amountPaid.gt(0) && balanceDue.gt(0) && booking.status === BookingStatus.CONFIRMED) {
+      await tx.booking.update({
+        where: { id: booking.id },
+        data: { status: BookingStatus.PARTIALLY_PAID },
+      });
+    }
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: 'PAYMENT_REVERSED',
+      entityType: 'payments',
+      entityId: existing.id,
+      oldValues: {
+        status: existing.status,
+        invoiceAmountPaid: existing.invoice.amountPaid,
+        invoiceBalanceDue: existing.invoice.balanceDue,
+        invoiceStatus: existing.invoice.status,
+      },
+      newValues: {
+        status: updatedPayment.status,
+        reason: input.data.reason,
+        invoiceAmountPaid: updatedInvoice.amountPaid,
+        invoiceBalanceDue: updatedInvoice.balanceDue,
+        invoiceStatus: updatedInvoice.status,
+      },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    return {
+      payment: updatedPayment,
+      invoice: updatedInvoice,
+      customerUserId: existing.customer.userId,
+      invoiceNumber: existing.invoice.invoiceNumber,
+    };
+  });
+
+  await safeDispatchNotifications([
+    {
+      userId: result.customerUserId,
+      title: `Payment Reversed on ${result.invoiceNumber}`,
+      message: `A previously verified payment of ${result.payment.amount.toFixed(2)} ${result.payment.currencyCode} on invoice ${result.invoiceNumber} was reversed: ${input.data.reason}`,
+      type: 'PAYMENT',
+      relatedEntityType: 'payments',
+      relatedEntityId: result.payment.id,
+      eventKey: `PAYMENT_REVERSED:${result.payment.id}:${Date.now()}`,
+    },
+  ]);
+
+  return serializeData({
+    payment: result.payment,
+    invoice: result.invoice,
+  });
 }

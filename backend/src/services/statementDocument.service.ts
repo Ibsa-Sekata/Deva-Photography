@@ -417,3 +417,91 @@ export async function getAuthorizedInvoicePdf(input: {
 
   return { filename: `${invoice.invoiceNumber}.pdf`, buffer };
 }
+
+export async function supersedeStatementByAdmin(input: {
+  adminUserId: bigint;
+  statementId: bigint;
+  ipAddress?: string;
+}) {
+  const updated = await prisma.$transaction(async (tx) => {
+    const existing = await tx.bookingStatement.findUnique({
+      where: { id: input.statementId },
+      include: statementInclude,
+    });
+    if (!existing) {
+      throw AppError.notFound('Booking statement not found.', 'STATEMENT_NOT_FOUND');
+    }
+    if (existing.status === StatementStatus.SUPERSEDED) {
+      throw AppError.badRequest(
+        'This booking statement is already superseded/archived.',
+        'STATEMENT_ALREADY_SUPERSEDED'
+      );
+    }
+
+    const saved = await tx.bookingStatement.update({
+      where: { id: existing.id },
+      data: { status: StatementStatus.SUPERSEDED },
+      include: statementInclude,
+    });
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: 'BOOKING_STATEMENT_SUPERSEDED',
+      entityType: 'booking_statements',
+      entityId: existing.id,
+      oldValues: { status: existing.status, statementNumber: existing.statementNumber },
+      newValues: { status: StatementStatus.SUPERSEDED },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    return saved;
+  });
+
+  return serializeData(enrichStatement(updated));
+}
+
+export async function deleteStatementByAdmin(input: {
+  adminUserId: bigint;
+  statementId: bigint;
+  ipAddress?: string;
+}) {
+  const deleted = await prisma.$transaction(async (tx) => {
+    const existing = await tx.bookingStatement.findUnique({
+      where: { id: input.statementId },
+      include: {
+        booking: {
+          select: { id: true, bookingNumber: true },
+        },
+      },
+    });
+    if (!existing) {
+      throw AppError.notFound('Booking statement not found.', 'STATEMENT_NOT_FOUND');
+    }
+
+    await tx.bookingStatement.delete({ where: { id: existing.id } });
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: 'BOOKING_STATEMENT_DELETED',
+      entityType: 'booking_statements',
+      entityId: existing.id,
+      oldValues: {
+        bookingId: existing.bookingId,
+        bookingNumber: existing.booking.bookingNumber,
+        statementNumber: existing.statementNumber,
+        agreedAmount: existing.agreedAmount,
+        status: existing.status,
+      },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    return {
+      deletedStatementId: existing.id,
+      statementNumber: existing.statementNumber,
+    };
+  });
+
+  return serializeData(deleted);
+}

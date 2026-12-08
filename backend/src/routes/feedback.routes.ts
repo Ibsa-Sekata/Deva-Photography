@@ -55,3 +55,9 @@ adminFeedbackRouter.patch(
   validate({ params: idParamSchema, body: adminModerateFeedbackSchema }),
   feedbackController.moderateAdminFeedback
 );
+
+adminFeedbackRouter.delete(
+  '/feedback/:id',
+  validate({ params: idParamSchema }),
+  feedbackController.deleteAdminFeedback
+);

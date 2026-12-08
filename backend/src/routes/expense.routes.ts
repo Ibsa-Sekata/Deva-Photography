@@ -62,4 +62,10 @@ router.get(
   expenseController.downloadExpenseReceipt
 );
 
+router.delete(
+  '/:id',
+  validate({ params: idParamSchema }),
+  expenseController.deleteExpense
+);
+
 export default router;

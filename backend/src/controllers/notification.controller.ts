@@ -37,3 +37,16 @@ export const markAllRead = asyncHandler(async (req: Request, res: Response) => {
     data: result,
   });
 });
+
+export const deleteNotification = asyncHandler(async (req: Request, res: Response) => {
+  const notificationId = req.params.id as unknown as bigint;
+  const result = await notificationService.deleteMyNotification(
+    req.user!.userId,
+    notificationId
+  );
+  res.status(200).json({
+    success: true,
+    message: 'Notification deleted.',
+    data: result,
+  });
+});

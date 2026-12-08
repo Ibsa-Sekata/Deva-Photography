@@ -97,3 +97,15 @@ adminQuotationContractRouter.patch(
   validate({ params: idParamSchema }),
   qcController.sendContract
 );
+
+adminQuotationContractRouter.delete(
+  '/quotations/:id',
+  validate({ params: idParamSchema }),
+  qcController.deleteQuotation
+);
+
+adminQuotationContractRouter.delete(
+  '/contracts/:id',
+  validate({ params: idParamSchema }),
+  qcController.deleteContract
+);

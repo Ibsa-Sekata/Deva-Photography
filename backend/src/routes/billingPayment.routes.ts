@@ -16,7 +16,9 @@ import {
   createPaymentClaimSchema,
   listAdminPaymentsQuerySchema,
   listInvoicesQuerySchema,
+  reversePaymentSchema,
   verifyPaymentSchema,
+  voidInvoiceSchema,
 } from '../validators/billingPayment.validator';
 
 export const billingPaymentRouter = Router();
@@ -97,6 +99,18 @@ adminBillingPaymentRouter.get(
 );
 
 adminBillingPaymentRouter.get(
+  '/invoices/:id/delete-summary',
+  validate({ params: idParamSchema }),
+  billingController.getInvoiceDeleteSummary
+);
+
+adminBillingPaymentRouter.get(
+  '/payments/:id/delete-summary',
+  validate({ params: idParamSchema }),
+  billingController.getPaymentDeleteSummary
+);
+
+adminBillingPaymentRouter.get(
   '/payments',
   validate({ query: listAdminPaymentsQuerySchema }),
   billingController.listAdminPayments
@@ -107,4 +121,29 @@ adminBillingPaymentRouter.post(
   sensitiveActionRateLimiter,
   validate({ params: idParamSchema, body: verifyPaymentSchema }),
   billingController.verifyPayment
+);
+
+adminBillingPaymentRouter.delete(
+  '/invoices/:id',
+  validate({ params: idParamSchema }),
+  billingController.deleteInvoice
+);
+
+adminBillingPaymentRouter.patch(
+  '/invoices/:id/void',
+  validate({ params: idParamSchema, body: voidInvoiceSchema }),
+  billingController.voidInvoice
+);
+
+adminBillingPaymentRouter.delete(
+  '/payments/:id',
+  validate({ params: idParamSchema }),
+  billingController.deletePayment
+);
+
+adminBillingPaymentRouter.post(
+  '/payments/:id/reverse',
+  sensitiveActionRateLimiter,
+  validate({ params: idParamSchema, body: reversePaymentSchema }),
+  billingController.reversePayment
 );

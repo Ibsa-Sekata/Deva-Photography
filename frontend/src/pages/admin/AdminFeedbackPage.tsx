@@ -8,8 +8,10 @@ import {
   RotateCcw,
   ShieldAlert,
   Star,
+  Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import DeleteConfirmationModal from '../../components/common/DeleteConfirmationModal';
 import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
 import PageHeader from '../../components/common/PageHeader';
@@ -18,6 +20,7 @@ import StatusBadge from '../../components/common/StatusBadge';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import {
+  deleteAdminFeedback,
   fetchAdminFeedback,
   moderateAdminFeedback,
   reviewAdminFeedback,
@@ -46,7 +49,9 @@ export default function AdminFeedbackPage() {
   const [adminResponse, setAdminResponse] = useState('');
   const [moderateTarget, setModerateTarget] = useState<FeedbackItem | null>(null);
   const [moderationReason, setModerationReason] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<FeedbackItem | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const loadFeedback = useCallback(async () => {
     setLoading(true);
@@ -143,6 +148,21 @@ export default function AdminFeedbackPage() {
     setToDate('');
     setReviewedFilter('');
     setHiddenFilter('');
+  };
+
+  const handleDeleteFeedback = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteAdminFeedback(deleteTarget.id);
+      toast.success('Customer feedback deleted.');
+      setDeleteTarget(null);
+      await loadFeedback();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -403,28 +423,37 @@ export default function AdminFeedbackPage() {
                     {item.adminResponse ? 'Edit Response' : 'Review & Respond'}
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => openModerateModal(item)}
-                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                      item.isHidden
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                        : 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
-                    }`}
-                  >
-                    {item.isHidden ? (
-                      <>
-                        <Eye className="h-3.5 w-3.5" />
-                        Restore Visibility
-                      </>
-                    ) : (
-                      <>
-                        <EyeOff className="h-3.5 w-3.5" />
-                        Moderate / Hide
-                      </>
-                    )}
-                  </button>
-                </div>
+                      <button
+                        type="button"
+                        onClick={() => openModerateModal(item)}
+                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                          item.isHidden
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                            : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                        }`}
+                      >
+                        {item.isHidden ? (
+                          <>
+                            <Eye className="h-3.5 w-3.5" />
+                            Restore Visibility
+                          </>
+                        ) : (
+                          <>
+                            <EyeOff className="h-3.5 w-3.5" />
+                            Moderate / Hide
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(item)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Delete
+                      </button>
+                    </div>
               </div>
             ))}
           </div>
@@ -525,6 +554,25 @@ export default function AdminFeedbackPage() {
           </div>
         </form>
       </Modal>
+
+      <DeleteConfirmationModal
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDeleteFeedback}
+        loading={deleting}
+        title="Delete Customer Feedback?"
+        recordType="Customer Feedback"
+        recordName={
+          deleteTarget
+            ? `${deleteTarget.booking?.bookingNumber ?? `Feedback #${deleteTarget.id}`} (${deleteTarget.rating}★)`
+            : ''
+        }
+        confirmLabel="Delete Feedback"
+        consequences={[
+          'Permanently deletes this customer feedback record.',
+          'Deletes are logged in the immutable audit trail (FEEDBACK_DELETED). Use Moderate / Hide instead if you want to retain the feedback text privately.',
+        ]}
+      />
     </DashboardLayout>
   );
 }

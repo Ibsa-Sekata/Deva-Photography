@@ -59,3 +59,17 @@ export const reportDeliveryNotReceived = asyncHandler(async (req: Request, res: 
     data: { delivery },
   });
 });
+
+export const deleteExternalDelivery = asyncHandler(async (req: Request, res: Response) => {
+  const deliveryId = req.params.id as unknown as bigint;
+  const result = await deliveryService.deleteExternalDeliveryByAdmin({
+    adminUserId: req.user!.userId,
+    deliveryId,
+    ipAddress: req.ip,
+  });
+  res.status(200).json({
+    success: true,
+    message: `External delivery record for ${result.bookingNumber} deleted.`,
+    data: result,
+  });
+});

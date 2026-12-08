@@ -10,9 +10,11 @@ import {
   Search,
   Send,
   StickyNote,
+  Trash2,
   XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import DeleteConfirmationModal from '../../components/common/DeleteConfirmationModal';
 import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
 import PageHeader from '../../components/common/PageHeader';
@@ -22,13 +24,17 @@ import DashboardLayout from '../../layouts/DashboardLayout';
 import { getApiErrorMessage, notifyNavigationLoadError } from '../../services/api';
 import { createAdminStatement, downloadDocumentPdf } from '../../services/billing.service';
 import {
+  cancelAdminBooking,
   confirmAdminBooking,
   decideAdminBooking,
+  deleteAdminBooking,
+  fetchAdminBookingDeleteSummary,
   fetchAdminBookingDetail,
   fetchAdminBookings,
   proposeAdminBookingDate,
   rescheduleAdminBooking,
   updateAdminBookingNotes,
+  type BookingDeleteSummary,
 } from '../../services/booking.service';
 import type { BookingSummary } from '../../types';
 
@@ -73,6 +79,10 @@ export default function AdminBookingsPage() {
   const [rescheduleTime, setRescheduleTime] = useState('');
   const [rescheduleNotes, setRescheduleNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<BookingSummary | null>(null);
+  const [deleteSummary, setDeleteSummary] = useState<BookingDeleteSummary | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [cancelTarget, setCancelTarget] = useState<BookingSummary | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search), 300);
@@ -245,6 +255,47 @@ export default function AdminBookingsPage() {
     }
   };
 
+  const openDeleteModal = async (b: BookingSummary) => {
+    setDeleteTarget(b);
+    setDeleteSummary(null);
+    setSummaryLoading(true);
+    try {
+      const summary = await fetchAdminBookingDeleteSummary(b.id);
+      setDeleteSummary(summary);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Failed to load booking dependencies.'));
+    } finally {
+      setSummaryLoading(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      await deleteAdminBooking(deleteTarget.id);
+      toast.success(`Booking ${deleteTarget.bookingNumber} and all dependent records deleted permanently.`);
+      if (selected?.id === deleteTarget.id) setSelected(null);
+      setDeleteTarget(null);
+      setDeleteSummary(null);
+      await loadBookings();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    }
+  };
+
+  const handleConfirmCancel = async (reason?: string) => {
+    if (!cancelTarget) return;
+    try {
+      await cancelAdminBooking(cancelTarget.id, reason);
+      toast.success(`Booking ${cancelTarget.bookingNumber} cancelled.`);
+      if (selected?.id === cancelTarget.id) await openDetail(cancelTarget.id);
+      setCancelTarget(null);
+      await loadBookings();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    }
+  };
+
   return (
     <DashboardLayout>
       <div className="space-y-6">
@@ -387,7 +438,7 @@ export default function AdminBookingsPage() {
                             </div>
                           )}
                         </td>
-                        <td className="px-5 py-4 text-right">
+                        <td className="px-5 py-4 text-right whitespace-nowrap space-x-2">
                           <button
                             type="button"
                             onClick={() => void openDetail(b.id)}
@@ -395,6 +446,14 @@ export default function AdminBookingsPage() {
                           >
                             <Eye className="h-3.5 w-3.5" />
                             Manage
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void openDeleteModal(b)}
+                            className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Delete
                           </button>
                         </td>
                       </tr>
@@ -724,18 +783,90 @@ export default function AdminBookingsPage() {
                 >
                   Save Internal Notes
                 </button>
-                <Link
-                  to="/admin/deliveries"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 hover:underline"
-                >
-                  <Send className="h-3.5 w-3.5" />
-                  Record Telegram Photo Delivery
-                </Link>
+                <div className="flex flex-wrap items-center gap-2">
+                  {!['COMPLETED', 'REJECTED', 'CANCELLED'].includes(selected.status) && (
+                    <button
+                      type="button"
+                      onClick={() => setCancelTarget(selected)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                    >
+                      <XCircle className="h-3.5 w-3.5" />
+                      Cancel Booking
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void openDeleteModal(selected)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete Booking
+                  </button>
+                  <Link
+                    to="/admin/deliveries"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 hover:underline"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    Record Telegram Photo Delivery
+                  </Link>
+                </div>
               </div>
             </div>
           </div>
         )}
       </Modal>
+
+      <DeleteConfirmationModal
+        open={Boolean(deleteTarget)}
+        onClose={() => {
+          setDeleteTarget(null);
+          setDeleteSummary(null);
+        }}
+        onConfirm={handleConfirmDelete}
+        title="Permanently Delete Booking?"
+        message="This will permanently delete this booking and every associated appointment, statement, quotation, contract, invoice, payment, receipt file, external delivery record, and feedback entry. This cannot be undone."
+        recordName={deleteTarget?.bookingNumber ?? ''}
+        recordType="Booking Record"
+        detailsLoading={summaryLoading}
+        details={
+          deleteSummary
+            ? [
+                { label: 'Customer', value: deleteSummary.customerName },
+                { label: 'Appointments', value: deleteSummary.counts.appointments },
+                { label: 'Invoices', value: deleteSummary.counts.invoices },
+                { label: 'Payments', value: deleteSummary.counts.payments },
+                { label: 'Statements / Quotes', value: deleteSummary.counts.statements + deleteSummary.counts.quotations },
+                {
+                  label: 'Contracts / Deliveries / Reviews',
+                  value:
+                    deleteSummary.counts.contracts +
+                    deleteSummary.counts.externalDeliveries +
+                    deleteSummary.counts.feedback,
+                },
+              ]
+            : undefined
+        }
+        consequences={[
+          'All dependent invoices, payment records, verification events, uploaded receipts, statements, quotations, contracts, deliveries, and feedback for this booking will be permanently deleted.',
+          'The customer account itself is preserved, and an Admin deletion audit entry is retained.',
+        ]}
+        confirmLabel="Permanently Delete"
+        requireTypedDelete
+      />
+
+      <DeleteConfirmationModal
+        open={Boolean(cancelTarget)}
+        onClose={() => setCancelTarget(null)}
+        onConfirm={handleConfirmCancel}
+        title="Cancel Booking?"
+        message="Are you sure you want to cancel this booking? Financial and historical records remain preserved."
+        recordName={cancelTarget?.bookingNumber ?? ''}
+        recordType="Booking Cancellation"
+        consequences="Booking status will be updated to CANCELLED and customer will be notified."
+        confirmLabel="Confirm Cancellation"
+        requireReason
+        reasonLabel="Cancellation Reason"
+      />
     </DashboardLayout>
   );
 }

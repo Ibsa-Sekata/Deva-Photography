@@ -392,3 +392,56 @@ export async function getExpenseReceiptForDownload(expenseId: bigint) {
     originalFilename: expense.receiptOriginalFilename ?? 'expense-receipt',
   };
 }
+
+export async function deleteExpenseByAdmin(input: {
+  adminUserId: bigint;
+  expenseId: bigint;
+  ipAddress?: string;
+}) {
+  const deleted = await prisma.$transaction(async (tx) => {
+    const existing = await tx.expense.findUnique({
+      where: { id: input.expenseId },
+    });
+    if (!existing) {
+      throw AppError.notFound('Expense record not found.', 'EXPENSE_NOT_FOUND');
+    }
+
+    await tx.expense.delete({ where: { id: existing.id } });
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: 'EXPENSE_DELETED',
+      entityType: 'expenses',
+      entityId: existing.id,
+      oldValues: {
+        title: existing.title,
+        category: existing.category,
+        amount: existing.amount,
+        currencyCode: existing.currencyCode,
+        expenseDate: existing.expenseDate.toISOString().slice(0, 10),
+        vendor: existing.vendor,
+        referenceNumber: existing.referenceNumber,
+        status: existing.status,
+      },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    return {
+      deletedExpenseId: existing.id,
+      title: existing.title,
+      receiptFilePath: existing.receiptFilePath,
+    };
+  });
+
+  if (deleted.receiptFilePath) {
+    await removePrivateFile(deleted.receiptFilePath, {
+      context: `delete-expense:${deleted.deletedExpenseId.toString()}`,
+    });
+  }
+
+  return serializeData({
+    deletedExpenseId: deleted.deletedExpenseId,
+    title: deleted.title,
+  });
+}

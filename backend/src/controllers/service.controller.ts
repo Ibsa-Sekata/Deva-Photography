@@ -142,3 +142,43 @@ export const reactivatePackage = asyncHandler(async (req: Request, res: Response
     data: { package: pkg },
   });
 });
+
+export const getServiceDeleteSummary = asyncHandler(async (req: Request, res: Response) => {
+  const serviceId = req.params.id as unknown as bigint;
+  const summary = await serviceService.getServiceDeleteSummary(serviceId);
+  res.status(200).json({ success: true, data: summary });
+});
+
+export const getPackageDeleteSummary = asyncHandler(async (req: Request, res: Response) => {
+  const packageId = req.params.id as unknown as bigint;
+  const summary = await serviceService.getPackageDeleteSummary(packageId);
+  res.status(200).json({ success: true, data: summary });
+});
+
+export const deleteService = asyncHandler(async (req: Request, res: Response) => {
+  const serviceId = req.params.id as unknown as bigint;
+  const result = await serviceService.deleteServiceByAdmin({
+    adminUserId: req.user!.userId,
+    serviceId,
+    ipAddress: req.ip,
+  });
+  res.status(200).json({
+    success: true,
+    message: `Service "${result.name}" deleted permanently.`,
+    data: result,
+  });
+});
+
+export const deletePackage = asyncHandler(async (req: Request, res: Response) => {
+  const packageId = req.params.id as unknown as bigint;
+  const result = await serviceService.deletePackageByAdmin({
+    adminUserId: req.user!.userId,
+    packageId,
+    ipAddress: req.ip,
+  });
+  res.status(200).json({
+    success: true,
+    message: `Package "${result.name}" deleted permanently.`,
+    data: result,
+  });
+});

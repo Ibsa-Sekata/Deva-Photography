@@ -392,3 +392,49 @@ export async function getPublicAvailability(query: { fromDate?: string; toDate?:
     })),
   });
 }
+
+export async function deleteBankAccountByAdmin(input: {
+  adminUserId: bigint;
+  accountId: bigint;
+  ipAddress?: string;
+}) {
+  const deleted = await prisma.$transaction(async (tx) => {
+    const existing = await tx.studioBankAccount.findUnique({
+      where: { id: input.accountId },
+    });
+    if (!existing) {
+      throw AppError.notFound('Bank account not found.', 'BANK_ACCOUNT_NOT_FOUND');
+    }
+
+    const referencedPaymentsCount = await tx.payment.count({
+      where: {
+        bankName: { equals: existing.bankName, mode: 'insensitive' },
+      },
+    });
+
+    await tx.studioBankAccount.delete({ where: { id: existing.id } });
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: 'BANK_ACCOUNT_DELETED',
+      entityType: 'studio_bank_accounts',
+      entityId: existing.id,
+      oldValues: {
+        bankName: existing.bankName,
+        accountNumber: existing.accountNumber,
+        accountHolder: existing.accountHolder,
+        referencedPaymentsCount,
+      },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    return {
+      deletedBankAccountId: existing.id,
+      bankName: existing.bankName,
+      referencedPaymentsCount,
+    };
+  });
+
+  return serializeData(deleted);
+}

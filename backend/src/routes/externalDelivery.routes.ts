@@ -66,3 +66,9 @@ adminExternalDeliveryRouter.post(
   validate({ params: bookingIdParamSchema, body: upsertExternalDeliverySchema }),
   deliveryController.upsertExternalDelivery
 );
+
+adminExternalDeliveryRouter.delete(
+  '/deliveries/:id',
+  validate({ params: idParamSchema }),
+  deliveryController.deleteExternalDelivery
+);
