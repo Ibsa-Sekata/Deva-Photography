@@ -658,17 +658,51 @@ export interface FeedbackStats {
   ratingBreakdown: Record<number, number>;
 }
 
+export type NotificationCategory =
+  | 'BOOKING'
+  | 'PAYMENT'
+  | 'INVOICE'
+  | 'APPOINTMENT'
+  | 'DELIVERY'
+  | 'ACCOUNT'
+  | 'SYSTEM';
+
 export interface NotificationItem {
   id: string;
   userId: string;
   title: string;
   message: string;
   type: string;
+  category?: NotificationCategory;
+  senderSource?: string;
+  customerUserId?: string | null;
   relatedEntityType: string | null;
   relatedEntityId: string | null;
   eventKey: string | null;
   readAt: string | null;
   createdAt: string;
+}
+
+export interface NotificationConversationCustomer {
+  userId: string;
+  customerProfileId: string | null;
+  fullName: string;
+  phone: string | null;
+  email: string | null;
+  telegramUsername: string | null;
+  telegramLink: string | null;
+  initials: string;
+}
+
+export interface NotificationConversationSummary {
+  conversationKey: string;
+  kind: 'CUSTOMER' | 'STUDIO' | 'SYSTEM';
+  title: string;
+  customer: NotificationConversationCustomer | null;
+  latestNotification: NotificationItem | null;
+  lastActivityAt: string | null;
+  unreadCount: number;
+  totalCount: number;
 }
 
 export type ExpenseStatus = 'ACTIVE' | 'VOIDED';

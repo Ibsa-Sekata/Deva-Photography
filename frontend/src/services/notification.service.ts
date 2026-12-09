@@ -1,8 +1,41 @@
 import api from './api';
-import type { ApiResponse, NotificationItem, PaginatedResult } from '../types';
+import type {
+  ApiResponse,
+  NotificationCategory,
+  NotificationConversationSummary,
+  NotificationItem,
+  PaginatedResult,
+} from '../types';
 
 export interface NotificationsListResponse extends PaginatedResult<NotificationItem> {
   unreadCount: number;
+}
+
+export type ConversationStatusFilter = 'all' | 'unread' | 'read' | 'recent';
+export type ConversationCategoryFilter = 'ALL' | NotificationCategory;
+
+export interface NotificationConversationsResponse {
+  conversations: NotificationConversationSummary[];
+  systemConversation: NotificationConversationSummary | null;
+  unreadCount: number;
+  pagination: {
+    total: number;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+  };
+}
+
+export interface ConversationDetailResponse {
+  conversation: NotificationConversationSummary;
+  messages: NotificationItem[];
+  unreadCount: number;
+  pagination: {
+    total: number;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+  };
 }
 
 export const UNREAD_COUNT_UPDATED_EVENT = 'psms:unread-count-updated';
@@ -28,6 +61,79 @@ export async function fetchMyNotifications(params?: {
   return res.data.data!;
 }
 
+export async function fetchNotificationConversations(params?: {
+  search?: string;
+  status?: ConversationStatusFilter;
+  category?: ConversationCategoryFilter;
+  page?: number;
+  pageSize?: number;
+}): Promise<NotificationConversationsResponse> {
+  const res = await api.get<ApiResponse<NotificationConversationsResponse>>(
+    '/notifications/conversations',
+    {
+      params: {
+        ...(params?.search && { search: params.search }),
+        ...(params?.status && { status: params.status }),
+        ...(params?.category && { category: params.category }),
+        ...(params?.page && { page: params.page }),
+        ...(params?.pageSize && { pageSize: params.pageSize }),
+      },
+    }
+  );
+  return res.data.data!;
+}
+
+export async function fetchConversationDetail(
+  conversationKey: string,
+  params?: {
+    search?: string;
+    status?: 'all' | 'unread' | 'read';
+    category?: ConversationCategoryFilter;
+    page?: number;
+    pageSize?: number;
+  }
+): Promise<ConversationDetailResponse> {
+  const res = await api.get<ApiResponse<ConversationDetailResponse>>(
+    `/notifications/conversations/${encodeURIComponent(conversationKey)}`,
+    {
+      params: {
+        ...(params?.search && { search: params.search }),
+        ...(params?.status && { status: params.status }),
+        ...(params?.category && { category: params.category }),
+        ...(params?.page && { page: params.page }),
+        ...(params?.pageSize && { pageSize: params.pageSize }),
+      },
+    }
+  );
+  return res.data.data!;
+}
+
+export async function markConversationRead(
+  conversationKey: string,
+  notificationIds?: string[]
+): Promise<{ updatedCount: number; unreadCount: number; conversationUnreadCount: number }> {
+  const res = await api.patch<
+    ApiResponse<{ updatedCount: number; unreadCount: number; conversationUnreadCount: number }>
+  >(
+    `/notifications/conversations/${encodeURIComponent(conversationKey)}/read`,
+    notificationIds ? { notificationIds } : {}
+  );
+  const data = res.data.data!;
+  emitUnreadCountChanged(data.unreadCount);
+  return data;
+}
+
+export async function deleteConversationNotifications(
+  conversationKey: string
+): Promise<{ deletedCount: number; unreadCount: number }> {
+  const res = await api.delete<ApiResponse<{ deletedCount: number; unreadCount: number }>>(
+    `/notifications/conversations/${encodeURIComponent(conversationKey)}`
+  );
+  const data = res.data.data!;
+  emitUnreadCountChanged(data.unreadCount);
+  return data;
+}
+
 export async function fetchUnreadNotificationCount(): Promise<number> {
   const res = await api.get<ApiResponse<{ unreadCount: number }>>(
     '/notifications/unread-count'
@@ -41,6 +147,17 @@ export async function markNotificationRead(
   const res = await api.patch<
     ApiResponse<{ notification: NotificationItem; unreadCount: number }>
   >(`/notifications/${id}/read`);
+  const data = res.data.data!;
+  emitUnreadCountChanged(data.unreadCount);
+  return data;
+}
+
+export async function markNotificationUnread(
+  id: string
+): Promise<{ notification: NotificationItem; unreadCount: number }> {
+  const res = await api.patch<
+    ApiResponse<{ notification: NotificationItem; unreadCount: number }>
+  >(`/notifications/${id}/unread`);
   const data = res.data.data!;
   emitUnreadCountChanged(data.unreadCount);
   return data;
