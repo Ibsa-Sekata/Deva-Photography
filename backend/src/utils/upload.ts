@@ -180,6 +180,11 @@ export const photoUploadMiddleware = multer({
   limits: { fileSize: 100 * 1024 * 1024, files: 30 }, // Dynamic limit enforced against studio_settings
 });
 
+export const landingImageUploadMiddleware = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024, files: 1 },
+});
+
 export async function saveValidatedReceiptFile(input: {
   file: Express.Multer.File;
   maxSizeMb: number;
@@ -316,6 +321,129 @@ export async function saveValidatedPhotoFile(input: {
     width: dimensions?.width ?? null,
     height: dimensions?.height ?? null,
   };
+}
+
+const LANDING_IMAGE_FOLDERS = new Set(['portfolio', 'services']);
+const LANDING_MEDIA_URL_RE = /^\/api\/public\/media\/landing\/(portfolio|services)\/([a-f0-9-]{36}\.(?:jpg|png|webp))$/i;
+const LANDING_FILENAME_RE = /^[a-f0-9-]{36}\.(?:jpg|png|webp)$/i;
+
+export function extractLandingMediaRelativePath(imageUrl: string | null | undefined): string | null {
+  if (!imageUrl) return null;
+  const match = imageUrl.trim().match(LANDING_MEDIA_URL_RE);
+  if (!match) return null;
+  return path.join('landing', match[1].toLowerCase(), match[2].toLowerCase());
+}
+
+export async function saveValidatedLandingImageFile(input: {
+  file: Express.Multer.File;
+  folder: 'portfolio' | 'services';
+  maxSizeMb?: number;
+}): Promise<{
+  relativePath: string;
+  publicUrl: string;
+  originalFilename: string;
+  mimeType: string;
+  fileSizeBytes: bigint;
+  fileHash: string;
+  width: number | null;
+  height: number | null;
+}> {
+  if (!LANDING_IMAGE_FOLDERS.has(input.folder)) {
+    throw AppError.badRequest('Invalid landing image folder.', 'INVALID_UPLOAD_FOLDER');
+  }
+
+  const maxSizeMb = input.maxSizeMb ?? 10;
+  const maxBytes = maxSizeMb * 1024 * 1024;
+  if (input.file.size <= 0 || input.file.size > maxBytes) {
+    throw AppError.badRequest(
+      `Landing image size must be between 1 byte and ${maxSizeMb} MB.`,
+      'INVALID_FILE_SIZE'
+    );
+  }
+
+  const extFromName = path.extname(input.file.originalname || '').toLowerCase();
+  if (extFromName && !ALLOWED_PHOTO_EXTENSIONS.has(extFromName)) {
+    throw AppError.badRequest(
+      'Unsupported file extension. Allowed formats: JPG, JPEG, PNG, WEBP.',
+      'INVALID_FILE_TYPE'
+    );
+  }
+
+  const detectedMime = detectFileMimeFromBuffer(input.file.buffer);
+  if (!detectedMime || !PHOTO_MIMES.has(detectedMime)) {
+    throw AppError.badRequest(
+      'Invalid image file type. Allowed formats: JPG, JPEG, PNG, WEBP.',
+      'INVALID_FILE_TYPE'
+    );
+  }
+
+  const declaredMime = (input.file.mimetype || '').toLowerCase();
+  if (
+    declaredMime &&
+    declaredMime !== 'application/octet-stream' &&
+    !declaredMime.startsWith('image/')
+  ) {
+    throw AppError.badRequest(
+      'Unsupported MIME type for image upload.',
+      'INVALID_FILE_TYPE'
+    );
+  }
+
+  const dimensions = extractImageDimensions(input.file.buffer, detectedMime);
+
+  const ext =
+    detectedMime === 'image/png'
+      ? '.png'
+      : detectedMime === 'image/webp'
+        ? '.webp'
+        : '.jpg';
+
+  const generatedName = `${crypto.randomUUID()}${ext}`;
+  const relativePath = path.join('landing', input.folder, generatedName);
+  const fullPath = resolvePrivateUploadPath(relativePath);
+  const fileHash = crypto.createHash('sha256').update(input.file.buffer).digest('hex');
+
+  await fs.mkdir(path.dirname(fullPath), { recursive: true });
+  await fs.writeFile(fullPath, input.file.buffer);
+
+  return {
+    relativePath,
+    publicUrl: `/api/public/media/landing/${input.folder}/${generatedName}`,
+    originalFilename: sanitizeDisplayFilename(input.file.originalname),
+    mimeType: detectedMime,
+    fileSizeBytes: BigInt(input.file.size),
+    fileHash,
+    width: dimensions?.width ?? null,
+    height: dimensions?.height ?? null,
+  };
+}
+
+export async function sendPublicLandingMediaFile(
+  res: Response,
+  input: { folder: string; filename: string }
+): Promise<void> {
+  const folder = input.folder.toLowerCase();
+  const filename = input.filename.toLowerCase();
+  if (!LANDING_IMAGE_FOLDERS.has(folder) || !LANDING_FILENAME_RE.test(filename)) {
+    throw AppError.notFound('Image not found.', 'FILE_NOT_FOUND');
+  }
+
+  const fullPath = resolvePrivateUploadPath(path.join('landing', folder, filename));
+  try {
+    await fs.access(fullPath);
+  } catch {
+    throw AppError.notFound('Image not found.', 'FILE_NOT_FOUND');
+  }
+
+  const ext = path.extname(filename);
+  const mime =
+    ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+
+  res.setHeader('Content-Type', mime);
+  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.sendFile(fullPath);
 }
 
 export function resolvePrivateUploadPath(relativePath: string): string {

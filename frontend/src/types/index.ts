@@ -73,7 +73,34 @@ export interface ServiceItem {
   description: string | null;
   basePrice: string | null;
   durationMinutes: number | null;
+  imageUrl?: string | null;
+  imageAlt?: string | null;
   isActive: boolean;
+}
+
+export type PortfolioCategory =
+  | 'Weddings'
+  | 'Couples'
+  | 'Portraits'
+  | 'Family'
+  | 'Graduation'
+  | 'Events'
+  | 'Studio'
+  | 'Creative';
+
+export interface PortfolioItem {
+  id: string;
+  title: string;
+  subtitle: string | null;
+  category: PortfolioCategory;
+  imageUrl: string;
+  altText: string | null;
+  objectPosition: string;
+  naturalOrientation: 'landscape' | 'portrait';
+  displayOrder: number;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface StudioSettings {
@@ -1036,6 +1063,7 @@ export interface PublicLandingMetrics {
 export interface PublicLandingData {
   studio: PublicStudioSummary;
   services: ServiceItem[];
+  portfolio?: PortfolioItem[];
   testimonials: PublicTestimonial[];
   metrics: PublicLandingMetrics;
 }

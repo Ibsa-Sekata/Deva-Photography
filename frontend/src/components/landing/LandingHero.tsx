@@ -16,7 +16,7 @@ export default function LandingHero({ studioName, bookNowPath }: LandingHeroProp
       {/* Responsive full-bleed photograph with mobile-aware focal framing */}
       <picture className="pointer-events-none absolute inset-0 block h-full w-full">
         <img
-          src="/images/hero-cinematic.jpg"
+          src="/images/abbagada.jpg"
           alt="Bride and groom standing in golden architectural sunlight"
           fetchPriority="high"
           className="h-full w-full object-cover object-[72%_20%] sm:object-[64%_25%] lg:object-center"

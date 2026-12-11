@@ -8,6 +8,7 @@ import {
   UpdateServiceInput,
 } from '../validators/service.validator';
 import { recordAuditLog } from './audit.service';
+import { cleanupUnreferencedLandingMedia } from './landingContent.service';
 import {
   deleteBookingSubtreesInTx,
   getServiceDeleteSummary,
@@ -237,6 +238,7 @@ export async function deleteServiceByAdmin(input: {
         packages: removedPackages.count,
       },
       filePaths: bookingRes.filePaths,
+      imageUrl: existing.imageUrl,
     };
   });
 
@@ -244,6 +246,12 @@ export async function deleteServiceByAdmin(input: {
     await removePrivateFiles(deleted.filePaths, {
       context: `delete-service:${deleted.deletedServiceId.toString()}`,
     });
+  }
+  if (deleted.imageUrl) {
+    await cleanupUnreferencedLandingMedia(
+      [deleted.imageUrl],
+      `delete-service:${deleted.deletedServiceId.toString()}`
+    );
   }
 
   return serializeData({

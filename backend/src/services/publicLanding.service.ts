@@ -1,6 +1,7 @@
 import { BookingStatus } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { serializeData } from '../utils/serializer';
+import * as landingContentService from './landingContent.service';
 import * as serviceService from './service.service';
 
 export function formatPublicClientName(fullName?: string | null): string {
@@ -17,7 +18,7 @@ export function formatPublicClientName(fullName?: string | null): string {
 }
 
 export async function getPublicLandingData() {
-  const [settings, services, visibleFeedback, feedbackAggregates, completedBookingsCount] =
+  const [settings, services, portfolio, visibleFeedback, feedbackAggregates, completedBookingsCount] =
     await Promise.all([
       prisma.studioSetting.findFirst({
         orderBy: { id: 'asc' },
@@ -36,6 +37,7 @@ export async function getPublicLandingData() {
         },
       }),
       serviceService.listPublicServices(),
+      landingContentService.listPublicPortfolioItems(),
       prisma.feedback.findMany({
         where: { isHidden: false },
         orderBy: [{ rating: 'desc' }, { createdAt: 'desc' }],
@@ -88,6 +90,7 @@ export async function getPublicLandingData() {
       includedRevisionRounds: settings?.includedRevisionRounds ?? 2,
     },
     services,
+    portfolio,
     testimonials,
     metrics: {
       activeServicesCount: services.length,

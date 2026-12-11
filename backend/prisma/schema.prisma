@@ -260,6 +260,7 @@ model User {
   bookingDecisions          Booking[]                  @relation("BookingAdminDecisionBy")
   proposedBookings          Booking[]                  @relation("BookingProposedBy")
   confirmedBookingPrices    Booking[]                  @relation("BookingPriceConfirmedBy")
+  portfolioItems            PortfolioItem[]            @relation("PortfolioCreatedBy")
   preparedQuotations        Quotation[]                @relation("QuotationPreparedBy")
   createdContracts          Contract[]                 @relation("ContractCreatedBy")
   issuedInvoices            Invoice[]                  @relation("InvoiceIssuedBy")
@@ -402,6 +403,8 @@ model Service {
   description     String?  @db.Text
   basePrice       Decimal? @map("base_price") @db.Decimal(12, 2)
   durationMinutes Int?     @map("duration_minutes")
+  imageUrl        String?  @map("image_url") @db.VarChar(500)
+  imageAlt        String?  @map("image_alt") @db.VarChar(255)
   isActive        Boolean  @default(true) @map("is_active")
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -410,6 +413,27 @@ model Service {
   bookings Booking[]
 
   @@map("services")
+}
+
+model PortfolioItem {
+  id                 BigInt   @id @default(autoincrement())
+  title              String   @db.VarChar(150)
+  subtitle           String?  @db.VarChar(255)
+  category           String   @default("Studio") @db.VarChar(60)
+  imageUrl           String   @map("image_url") @db.VarChar(500)
+  altText            String?  @map("alt_text") @db.VarChar(255)
+  objectPosition     String   @default("object-center") @map("object_position") @db.VarChar(60)
+  naturalOrientation String   @default("landscape") @map("natural_orientation") @db.VarChar(20)
+  displayOrder       Int      @default(0) @map("display_order")
+  isActive           Boolean  @default(true) @map("is_active")
+  createdBy          BigInt?  @map("created_by")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdByUser User? @relation("PortfolioCreatedBy", fields: [createdBy], references: [id], onDelete: SetNull)
+
+  @@index([isActive, displayOrder], map: "idx_portfolio_active_order")
+  @@map("portfolio_items")
 }
 
 model ServicePackage {

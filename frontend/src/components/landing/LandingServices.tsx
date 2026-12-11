@@ -139,6 +139,8 @@ export default function LandingServices({
           <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:mt-12 lg:grid-cols-3 lg:gap-8">
             {services.map((service, index) => {
               const visual = getServiceEditorialVisual(service.name, index);
+              const imageSrc = service.imageUrl || visual.src;
+              const imageAlt = service.imageAlt || `${service.name} — ${visual.alt}`;
               const serviceBookingHref = getServiceBookingHref(service.id, user, dashboardPath);
               const hasPrice =
                 service.basePrice !== null &&
@@ -151,11 +153,11 @@ export default function LandingServices({
                     <div className="flex min-w-0 flex-1 flex-col">
                       <div className="relative aspect-[4/5] overflow-hidden rounded-t-[19px] bg-luxury-obsidian/5 sm:aspect-[4/3]">
                         <img
-                          src={visual.src}
-                          alt={`${service.name} — ${visual.alt}`}
+                          src={imageSrc}
+                          alt={imageAlt}
                           loading="lazy"
                           decoding="async"
-                          className={`h-full w-full object-cover ${visual.objectPosition} transition-transform duration-700 ease-out group-hover:scale-[1.06] motion-reduce:transform-none`}
+                          className={`h-full w-full object-cover ${service.imageUrl ? 'object-center' : visual.objectPosition} transition-transform duration-700 ease-out group-hover:scale-[1.06] motion-reduce:transform-none`}
                         />
                         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-luxury-obsidian/35 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
                       </div>
@@ -215,6 +217,8 @@ export default function LandingServices({
       {activeService && (() => {
         const svcIndex = services.findIndex((s) => s.id === activeService.id);
         const visual = getServiceEditorialVisual(activeService.name, Math.max(svcIndex, 0));
+        const modalSrc = activeService.imageUrl || visual.src;
+        const modalAlt = activeService.imageAlt || `${activeService.name} — ${visual.alt}`;
         const hasPrice =
           activeService.basePrice !== null &&
           activeService.basePrice !== '' &&
@@ -249,9 +253,9 @@ export default function LandingServices({
               <div className="overflow-y-auto">
                 <div className="relative aspect-[16/9] max-h-[38dvh] w-full overflow-hidden rounded-t-[19px] bg-luxury-obsidian">
                   <img
-                    src={visual.src}
-                    alt={`${activeService.name} — ${visual.alt}`}
-                    className={`h-full w-full object-cover ${visual.objectPosition}`}
+                    src={modalSrc}
+                    alt={modalAlt}
+                    className={`h-full w-full object-cover ${activeService.imageUrl ? 'object-center' : visual.objectPosition}`}
                   />
                 </div>
 

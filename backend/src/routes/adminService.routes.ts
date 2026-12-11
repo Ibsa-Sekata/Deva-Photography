@@ -7,7 +7,10 @@ import {
 } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 import * as serviceController from '../controllers/service.controller';
+import * as landingContentController from '../controllers/landingContent.controller';
+import { landingImageUploadMiddleware } from '../utils/upload';
 import { idParamSchema } from '../validators/common.validator';
+import { updateServiceImageMetaSchema } from '../validators/landingContent.validator';
 import {
   createServiceSchema,
   listServicesQuerySchema,
@@ -64,6 +67,28 @@ router.delete(
   '/services/:id',
   validate({ params: idParamSchema }),
   serviceController.deleteService
+);
+
+router.post(
+  '/services/:id/image',
+  validate({ params: idParamSchema }),
+  landingImageUploadMiddleware.single('image'),
+  validate({ body: updateServiceImageMetaSchema }),
+  landingContentController.uploadServiceImage
+);
+
+router.put(
+  '/services/:id/image',
+  validate({ params: idParamSchema }),
+  landingImageUploadMiddleware.single('image'),
+  validate({ body: updateServiceImageMetaSchema }),
+  landingContentController.uploadServiceImage
+);
+
+router.delete(
+  '/services/:id/image',
+  validate({ params: idParamSchema }),
+  landingContentController.removeServiceImage
 );
 
 export default router;

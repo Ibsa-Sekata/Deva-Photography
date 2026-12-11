@@ -30,6 +30,7 @@ const DEFAULT_LANDING_DATA: PublicLandingData = {
     includedRevisionRounds: 2,
   },
   services: [],
+  portfolio: [],
   testimonials: [],
   metrics: {
     activeServicesCount: 0,
@@ -147,7 +148,12 @@ export default function HomePage() {
         />
 
         {/* 5. Creative Portfolio Gallery */}
-        <LandingPortfolio bookNowPath={bookNowPath} />
+        <LandingPortfolio
+          bookNowPath={bookNowPath}
+          portfolio={landingData.portfolio}
+          loading={loadingLanding}
+          error={landingError}
+        />
 
         {/* 6. Final Booking Call-to-Action, 7. Contact & 8. Footer */}
         <LandingContactFooter

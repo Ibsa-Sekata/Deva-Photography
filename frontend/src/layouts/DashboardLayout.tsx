@@ -21,6 +21,7 @@ import {
   CreditCard,
   FileText,
   History,
+  Image as ImageIcon,
   KeyRound,
   LayoutDashboard,
   Loader2,
@@ -123,6 +124,7 @@ function getNavItems(role: UserRole, unreadCount: number): NavItem[] {
         },
         { id: 'customers', label: 'Customers', to: '/admin/customers', icon: Users },
         { id: 'services', label: 'Services', to: '/admin/services', icon: Camera },
+        { id: 'website-content', label: 'Landing Page', to: '/admin/website-content', icon: ImageIcon },
         {
           id: 'finance',
           label: 'Finance',

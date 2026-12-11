@@ -1,18 +1,29 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Expand, Lock, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import type { PortfolioCategory as PortfolioCategoryKey, PortfolioItem } from '../../types';
 import RevealOnScroll from './RevealOnScroll';
 
-type PortfolioCategory =
-  | 'All'
-  | 'Weddings'
-  | 'Couples'
-  | 'Portraits'
-  | 'Family'
-  | 'Graduation'
-  | 'Events'
-  | 'Studio'
-  | 'Creative';
+type PortfolioCategory = 'All' | PortfolioCategoryKey;
+
+interface PortfolioBentoSlot {
+  gridClassAll: string;
+  aspectClassAll: string;
+}
+
+const PORTFOLIO_BENTO_SLOTS: PortfolioBentoSlot[] = [
+  { gridClassAll: 'sm:col-span-2 lg:col-span-7', aspectClassAll: 'aspect-[4/3] sm:aspect-[16/10]' },
+  { gridClassAll: 'sm:col-span-1 lg:col-span-5', aspectClassAll: 'aspect-[4/5] lg:aspect-auto lg:h-full' },
+  { gridClassAll: 'sm:col-span-1 lg:col-span-4', aspectClassAll: 'aspect-[4/5] lg:aspect-[4/3]' },
+  { gridClassAll: 'sm:col-span-1 lg:col-span-4', aspectClassAll: 'aspect-[4/3]' },
+  { gridClassAll: 'sm:col-span-1 lg:col-span-4', aspectClassAll: 'aspect-[4/3]' },
+  { gridClassAll: 'sm:col-span-1 lg:col-span-4', aspectClassAll: 'aspect-[3/4]' },
+  { gridClassAll: 'sm:col-span-1 lg:col-span-4', aspectClassAll: 'aspect-[3/4]' },
+  { gridClassAll: 'sm:col-span-1 lg:col-span-4', aspectClassAll: 'aspect-[3/4]' },
+  { gridClassAll: 'sm:col-span-1 lg:col-span-3', aspectClassAll: 'aspect-[3/4] lg:aspect-auto lg:h-full' },
+  { gridClassAll: 'sm:col-span-1 lg:col-span-6', aspectClassAll: 'aspect-[4/3] lg:aspect-[16/10]' },
+  { gridClassAll: 'sm:col-span-1 lg:col-span-3', aspectClassAll: 'aspect-[4/3] lg:aspect-auto lg:h-full' },
+];
 
 interface PortfolioPlate {
   id: string;
@@ -177,17 +188,53 @@ const CATEGORIES: PortfolioCategory[] = [
 
 interface LandingPortfolioProps {
   bookNowPath: string;
+  portfolio?: PortfolioItem[];
+  loading?: boolean;
+  error?: boolean;
 }
 
-export default function LandingPortfolio({ bookNowPath }: LandingPortfolioProps) {
+export default function LandingPortfolio({
+  bookNowPath,
+  portfolio,
+  loading = false,
+  error = false,
+}: LandingPortfolioProps) {
   const [selectedCategory, setSelectedCategory] = useState<PortfolioCategory>('All');
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [lightboxClosing, setLightboxClosing] = useState(false);
 
+  const sourcePlates = useMemo<PortfolioPlate[]>(() => {
+    if (error || portfolio === undefined) {
+      return PORTFOLIO_PLATES;
+    }
+
+    return portfolio
+      .filter((item) => item.isActive !== false)
+      .slice()
+      .sort((a, b) => a.displayOrder - b.displayOrder)
+      .map((item, idx) => {
+        const slot = PORTFOLIO_BENTO_SLOTS[idx];
+        const fallbackAspect =
+          item.naturalOrientation === 'portrait' ? 'aspect-[3/4]' : 'aspect-[4/3]';
+        return {
+          id: item.id,
+          title: item.title,
+          category: item.category,
+          subtitle: item.subtitle ?? '',
+          image: item.imageUrl,
+          alt: item.altText || `${item.title} — ${item.category} photography by Deva Studio`,
+          objectPosition: item.objectPosition || 'object-center',
+          naturalOrientation: item.naturalOrientation === 'portrait' ? 'portrait' : 'landscape',
+          gridClassAll: slot?.gridClassAll ?? 'sm:col-span-1 lg:col-span-4',
+          aspectClassAll: slot?.aspectClassAll ?? fallbackAspect,
+        };
+      });
+  }, [error, portfolio]);
+
   const visiblePlates = useMemo(() => {
-    if (selectedCategory === 'All') return PORTFOLIO_PLATES;
-    return PORTFOLIO_PLATES.filter((plate) => plate.category === selectedCategory);
-  }, [selectedCategory]);
+    if (selectedCategory === 'All') return sourcePlates;
+    return sourcePlates.filter((plate) => plate.category === selectedCategory);
+  }, [selectedCategory, sourcePlates]);
 
   const activePlate = activeIndex !== null ? visiblePlates[activeIndex] ?? null : null;
 
@@ -288,6 +335,27 @@ export default function LandingPortfolio({ bookNowPath }: LandingPortfolioProps)
         </div>
 
         {/* Staggered Responsive Editorial Gallery */}
+        {loading && portfolio === undefined ? (
+          <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:mt-10 lg:grid-cols-12">
+            {PORTFOLIO_BENTO_SLOTS.slice(0, 5).map((slot, idx) => (
+              <div
+                key={idx}
+                className={`${slot.gridClassAll} ${slot.aspectClassAll} animate-pulse rounded-[20px] border border-luxury-obsidian/10 bg-luxury-cream`}
+              />
+            ))}
+          </div>
+        ) : visiblePlates.length === 0 ? (
+          <div className="mt-8 rounded-[20px] border border-luxury-obsidian/10 bg-luxury-cream px-6 py-12 text-center lg:mt-10">
+            <p className="font-serif text-lg font-medium text-luxury-obsidian">
+              {selectedCategory === 'All'
+                ? 'Portfolio pieces are currently being curated.'
+                : `No portfolio works currently showcased in ${selectedCategory}.`}
+            </p>
+            <p className="mt-2 text-xs text-luxury-warmgray">
+              Explore another category or book a private consultation for tailored examples.
+            </p>
+          </div>
+        ) : (
         <div
           key={selectedCategory}
           className="animate-filter-enter mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:mt-10 lg:grid-cols-12"
@@ -340,7 +408,9 @@ export default function LandingPortfolio({ bookNowPath }: LandingPortfolioProps)
                       <h3 className="mt-2 font-serif text-lg font-medium text-white sm:text-xl lg:text-2xl">
                         {plate.title}
                       </h3>
-                      <p className="mt-0.5 text-xs text-white/75">{plate.subtitle}</p>
+                      {plate.subtitle && (
+                        <p className="mt-0.5 text-xs text-white/75">{plate.subtitle}</p>
+                      )}
                     </figcaption>
                   </button>
                 </figure>
@@ -348,6 +418,7 @@ export default function LandingPortfolio({ bookNowPath }: LandingPortfolioProps)
             );
           })}
         </div>
+        )}
       </div>
 
       {/* Viewport-Safe Accessible Lightbox Modal */}
