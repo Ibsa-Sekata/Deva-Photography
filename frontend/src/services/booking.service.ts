@@ -12,7 +12,6 @@ import type {
 
 export async function createCustomerBooking(payload: {
   serviceId: string;
-  packageId?: string | null;
   requestedDate: string;
   requestedStartTime?: string | null;
   location?: string | null;
@@ -122,6 +121,34 @@ export async function updateAdminBookingNotes(
   const res = await api.patch<ApiResponse<{ booking: BookingSummary }>>(
     `/admin/bookings/${id}/notes`,
     { internalNotes }
+  );
+  return res.data.data!.booking;
+}
+
+export async function updateAdminBookingAgreedPrice(
+  id: string,
+  payload: { agreedPrice: number; notes?: string }
+): Promise<BookingSummary> {
+  const res = await api.patch<ApiResponse<{ booking: BookingSummary }>>(
+    `/admin/bookings/${id}/agreed-price`,
+    payload
+  );
+  return res.data.data!.booking;
+}
+
+export async function setAdminBookingFinalPrice(
+  id: string,
+  payload: {
+    quantity: number;
+    pricePerItem: number;
+    finalAgreedPrice?: number;
+    adjustmentReason?: string | null;
+    confirm: true;
+  }
+): Promise<BookingSummary> {
+  const res = await api.post<ApiResponse<{ booking: BookingSummary }>>(
+    `/admin/bookings/${id}/final-price`,
+    payload
   );
   return res.data.data!.booking;
 }
@@ -351,6 +378,17 @@ export async function deleteAdminBooking(id: string): Promise<void> {
 export async function deleteAdminAppointment(bookingId: string): Promise<BookingSummary> {
   const res = await api.delete<ApiResponse<{ booking: BookingSummary }>>(
     `/admin/appointments/${bookingId}`
+  );
+  return res.data.data!.booking;
+}
+
+export async function updateAdminBookingStatus(
+  id: string,
+  payload: { status: string; notes?: string }
+): Promise<BookingSummary> {
+  const res = await api.patch<ApiResponse<{ booking: BookingSummary }>>(
+    `/admin/bookings/${id}/status`,
+    payload
   );
   return res.data.data!.booking;
 }

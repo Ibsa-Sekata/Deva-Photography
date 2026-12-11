@@ -25,6 +25,21 @@ export const upsertExternalDelivery = asyncHandler(async (req: Request, res: Res
   });
 });
 
+export const markBookingDelivered = asyncHandler(async (req: Request, res: Response) => {
+  const bookingId = req.params.bookingId as unknown as bigint;
+  const delivery = await deliveryService.markBookingDeliveredByAdmin({
+    adminUserId: req.user!.userId,
+    bookingId,
+    data: req.body,
+    ipAddress: req.ip,
+  });
+  res.status(200).json({
+    success: true,
+    message: 'Photographs marked as delivered and customer notified.',
+    data: { delivery },
+  });
+});
+
 export const listMyDeliveries = asyncHandler(async (req: Request, res: Response) => {
   const deliveries = await deliveryService.listCustomerDeliveries(req.user!.userId);
   res.status(200).json({ success: true, data: { deliveries } });

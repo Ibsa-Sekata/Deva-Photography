@@ -56,7 +56,6 @@ export async function fetchPublicLandingData(): Promise<PublicLandingData> {
       testimonials: [],
       metrics: {
         activeServicesCount: 0,
-        activePackagesCount: 0,
         completedBookingsCount: 0,
         visibleTestimonialsCount: 0,
         averageRating: null,

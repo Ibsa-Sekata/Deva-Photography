@@ -19,7 +19,6 @@ const createdEmails: string[] = [];
 const uploadedReceiptPaths: string[] = [];
 const createdBookingIds: bigint[] = [];
 let createdServiceId: bigint | null = null;
-let createdPackageId: bigint | null = null;
 
 function uniqueEmail(prefix: string): string {
   const email = `${prefix}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}@test.psms.local`;
@@ -32,7 +31,6 @@ describe('Booking Approval -> Invoice Generation -> Customer Payment Workflow', 
   let custAToken = '';
   let custBToken = '';
   let serviceId = '';
-  let packageId = '';
 
   beforeAll(async () => {
     const password = 'InvoiceFlow123!';
@@ -52,6 +50,7 @@ describe('Booking Approval -> Invoice Generation -> Customer Payment Workflow', 
         mustChangePassword: false,
       },
     });
+    const tgHandle = `invflow_${Date.now().toString(36)}`;
     await prisma.user.create({
       data: {
         fullName: 'Invoice Flow Customer A',
@@ -59,7 +58,7 @@ describe('Booking Approval -> Invoice Generation -> Customer Payment Workflow', 
         passwordHash,
         role: UserRole.CUSTOMER,
         isActive: true,
-        customerProfile: { create: { address: 'Addis Ababa' } },
+        customerProfile: { create: { address: 'Addis Ababa', telegramUsername: tgHandle } },
       },
     });
     await prisma.user.create({
@@ -76,26 +75,13 @@ describe('Booking Approval -> Invoice Generation -> Customer Payment Workflow', 
     const service = await prisma.service.create({
       data: {
         name: `Wedding Flow Service ${Date.now()}`,
-        basePrice: 15000,
+        basePrice: 12000,
         durationMinutes: 240,
         isActive: true,
       },
     });
     createdServiceId = service.id;
     serviceId = service.id.toString();
-
-    const pkg = await prisma.servicePackage.create({
-      data: {
-        serviceId: service.id,
-        name: `Gold Wedding Package ${Date.now()}`,
-        price: 12000,
-        includedPhotos: 100,
-        durationMinutes: 240,
-        isActive: true,
-      },
-    });
-    createdPackageId = pkg.id;
-    packageId = pkg.id.toString();
 
     const [aLogin, caLogin, cbLogin] = await Promise.all([
       request.post('/api/auth/login').send({ email: adminEmail, password }),
@@ -136,14 +122,13 @@ describe('Booking Approval -> Invoice Generation -> Customer Payment Workflow', 
         }
         await prisma.invoice.deleteMany({ where: { id: { in: invoiceIds } } });
       }
+      await prisma.externalDelivery.deleteMany({ where: { bookingId: { in: createdBookingIds } } });
+      await prisma.bookingStatement.deleteMany({ where: { bookingId: { in: createdBookingIds } } });
       await prisma.contract.deleteMany({ where: { bookingId: { in: createdBookingIds } } });
       await prisma.quotation.deleteMany({ where: { bookingId: { in: createdBookingIds } } });
       await prisma.booking.deleteMany({ where: { id: { in: createdBookingIds } } });
     }
 
-    if (createdPackageId) {
-      await prisma.servicePackage.deleteMany({ where: { id: createdPackageId } });
-    }
     if (createdServiceId) {
       await prisma.service.deleteMany({ where: { id: createdServiceId } });
     }
@@ -165,14 +150,13 @@ describe('Booking Approval -> Invoice Generation -> Customer Payment Workflow', 
     await prisma.$disconnect();
   });
 
-  it('auto-generates a single invoice on standard booking approval, enforces isolation, and calculates multi-installment balances', async () => {
-    // 1. Customer A creates a STANDARD booking
+  it('executes complete booking -> approval -> post-session set final price -> manual invoice -> payment verification -> Telegram mark delivered workflow', async () => {
+    // 1. Customer A creates a booking without quantity or price -> 0 invoices
     const createRes = await request
       .post('/api/bookings')
       .set('Authorization', `Bearer ${custAToken}`)
       .send({
         serviceId,
-        packageId,
         requestedDate: '2027-07-20',
         bookingType: 'STANDARD',
         submitImmediately: true,
@@ -180,35 +164,80 @@ describe('Booking Approval -> Invoice Generation -> Customer Payment Workflow', 
     expect(createRes.status).toBe(201);
     const bookingId = createRes.body.data.booking.id as string;
     createdBookingIds.push(BigInt(bookingId));
+    expect(createRes.body.data.booking.invoices).toHaveLength(0);
 
-    // 2. Admin approves STANDARD booking -> invoice generated automatically, booking stays APPROVED (NOT CONFIRMED)
+    // 2. Admin approves booking -> stays APPROVED with 0 invoices (no automatic invoice on approval)
     const approveRes = await request
       .patch(`/api/admin/bookings/${bookingId}/decision`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ decision: 'APPROVE' });
     expect(approveRes.status).toBe(200);
     expect(approveRes.body.data.booking.status).toBe('APPROVED');
-    expect(approveRes.body.data.booking.invoices).toHaveLength(1);
-    const generatedInv = approveRes.body.data.booking.invoices[0];
-    expect(generatedInv.status).toBe('ISSUED');
-    expect(generatedInv.totalAmount).toBe('12000');
-    expect(generatedInv.amountPaid).toBe('0');
-    expect(generatedInv.balanceDue).toBe('12000');
+    expect(approveRes.body.data.booking.invoices).toHaveLength(0);
 
-    // 3. Repeated approval does NOT create duplicate invoices
-    const repeatApprove = await request
-      .patch(`/api/admin/bookings/${bookingId}/decision`)
+    // 2b. Issuing an invoice before Admin confirms final price fails cleanly
+    const prematureInv = await request
+      .post(`/api/admin/bookings/${bookingId}/invoices`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ decision: 'APPROVE' });
-    expect(repeatApprove.status).toBe(200);
-    expect(repeatApprove.body.data.booking.invoices).toHaveLength(1);
+      .send({ issueImmediately: true });
+    expect(prematureInv.status).toBe(400);
+    expect(prematureInv.body.code).toBe('FINAL_PRICE_REQUIRED');
+
+    // 3. After photography session: Admin sets quantity=10, pricePerItem=300 -> Calculated Total = 3000,
+    // then adjusts Final Agreed Price to 2800 with explicit reason and confirmation (still 0 invoices)
+    const priceRes = await request
+      .post(`/api/admin/bookings/${bookingId}/final-price`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        quantity: 10,
+        pricePerItem: 300,
+        finalAgreedPrice: 2800,
+        adjustmentReason: 'Package bundle studio discount',
+        confirm: true,
+      });
+    expect(priceRes.status).toBe(200);
+    expect(priceRes.body.data.booking.financeSummary.itemQuantity).toBe(10);
+    expect(priceRes.body.data.booking.financeSummary.pricePerItem).toBe('300');
+    expect(priceRes.body.data.booking.financeSummary.calculatedTotal).toBe('3000');
+    expect(priceRes.body.data.booking.financeSummary.totalPrice).toBe('2800');
+    expect(priceRes.body.data.booking.invoices).toHaveLength(0);
+
+    // 4. Admin explicitly clicks Create and Send Invoice -> creates single ISSUED invoice with historical item snapshot
+    const invCreateRes = await request
+      .post(`/api/admin/bookings/${bookingId}/invoices`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ issueImmediately: true });
+    expect(invCreateRes.status).toBe(201);
+    const generatedInv = invCreateRes.body.data.invoice;
+    expect(generatedInv.status).toBe('ISSUED');
+    expect(generatedInv.totalAmount).toBe('2800');
+    expect(generatedInv.itemQuantity).toBe(10);
+    expect(generatedInv.pricePerItem).toBe('300');
+    expect(generatedInv.calculatedTotal).toBe('3000');
+    expect(generatedInv.amountPaid).toBe('0');
+    expect(generatedInv.balanceDue).toBe('2800');
+
+    // Duplicate Create Invoice attempt is rejected cleanly -> DB count stays 1
+    const dupInvRes = await request
+      .post(`/api/admin/bookings/${bookingId}/invoices`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ issueImmediately: true });
+    expect(dupInvRes.status).toBe(409);
 
     const dbInvoiceCount = await prisma.invoice.count({
       where: { bookingId: BigInt(bookingId) },
     });
     expect(dbInvoiceCount).toBe(1);
 
-    // 4. Invoice appears in Customer A portal with booking, service/package, and deposit info
+    // 5. Cannot mark delivered before payment requirements are satisfied
+    const prematureDelivery = await request
+      .post(`/api/admin/bookings/${bookingId}/mark-delivered`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ channel: 'TELEGRAM' });
+    expect(prematureDelivery.status).toBe(400);
+    expect(prematureDelivery.body.code).toBe('PAYMENT_NOT_SATISFIED');
+
+    // 6. Invoice appears in Customer A portal with booking, service, quantity, pricePerItem; Customer B blocked
     const custAList = await request
       .get('/api/invoices')
       .set('Authorization', `Bearer ${custAToken}`);
@@ -219,28 +248,19 @@ describe('Booking Approval -> Invoice Generation -> Customer Payment Workflow', 
     expect(foundInv).toBeDefined();
     expect(foundInv.booking.bookingNumber).toBe(createRes.body.data.booking.bookingNumber);
     expect(foundInv.booking.service.name).toContain('Wedding Flow Service');
-    expect(foundInv.booking.package.name).toContain('Gold Wedding Package');
-    expect(foundInv.requiredDepositAmount).toBeDefined();
-
-    // 5. Customer B cannot view Customer A's invoice
-    const custBList = await request
-      .get('/api/invoices')
-      .set('Authorization', `Bearer ${custBToken}`);
-    expect(custBList.status).toBe(200);
-    expect(
-      custBList.body.data.items.some((i: { id: string }) => i.id === generatedInv.id)
-    ).toBe(false);
+    expect(foundInv.itemQuantity).toBe(10);
+    expect(foundInv.pricePerItem).toBe('300');
 
     const custBGet = await request
       .get(`/api/invoices/${generatedInv.id}`)
       .set('Authorization', `Bearer ${custBToken}`);
     expect(custBGet.status).toBe(403);
 
-    // 6. Customer A uploads receipt -> stays UNDER_VERIFICATION with 0 paid
+    // 7. Customer A uploads receipt -> stays UNDER_VERIFICATION with 0 paid
     const pay1Res = await request
       .post(`/api/invoices/${generatedInv.id}/payments`)
       .set('Authorization', `Bearer ${custAToken}`)
-      .field('amount', '4000')
+      .field('amount', '1000')
       .field('bankName', 'Commercial Bank of Ethiopia')
       .field('transactionReference', `INVF-TX1-${Date.now()}`)
       .field('transferDate', '2026-12-06')
@@ -254,13 +274,13 @@ describe('Booking Approval -> Invoice Generation -> Customer Payment Workflow', 
       .get(`/api/invoices/${generatedInv.id}`)
       .set('Authorization', `Bearer ${custAToken}`);
     expect(beforeVerifyInv.body.data.invoice.amountPaid).toBe('0');
-    expect(beforeVerifyInv.body.data.invoice.balanceDue).toBe('12000');
+    expect(beforeVerifyInv.body.data.invoice.balanceDue).toBe('2800');
 
-    // 7. Admin rejects a fake/invalid submission -> paid amount unchanged
+    // 8. Admin rejects fake submission -> balance unchanged
     const badPayRes = await request
       .post(`/api/invoices/${generatedInv.id}/payments`)
       .set('Authorization', `Bearer ${custAToken}`)
-      .field('amount', '2000')
+      .field('amount', '500')
       .field('bankName', 'Oromia Bank')
       .field('transactionReference', `INVF-TXBAD-${Date.now()}`)
       .field('transferDate', '2026-12-06')
@@ -279,23 +299,29 @@ describe('Booking Approval -> Invoice Generation -> Customer Payment Workflow', 
       });
     expect(rejectRes.status).toBe(200);
     expect(rejectRes.body.data.invoice.amountPaid).toBe('0');
-    expect(rejectRes.body.data.invoice.balanceDue).toBe('12000');
+    expect(rejectRes.body.data.invoice.balanceDue).toBe('2800');
 
-    // 8. Admin approves first installment (4000) -> amountPaid=4000, balanceDue=8000, PARTIALLY_PAID
+    // 9. Admin approves partial installment (1000) -> balance=1800, PARTIALLY_PAID; duplicate approval blocked
     const approve1 = await request
       .post(`/api/admin/payments/${pay1.id}/verify`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ decision: 'APPROVED', bankChecked: true });
     expect(approve1.status).toBe(200);
-    expect(approve1.body.data.invoice.amountPaid).toBe('4000');
-    expect(approve1.body.data.invoice.balanceDue).toBe('8000');
+    expect(approve1.body.data.invoice.amountPaid).toBe('1000');
+    expect(approve1.body.data.invoice.balanceDue).toBe('1800');
     expect(approve1.body.data.invoice.status).toBe('PARTIALLY_PAID');
 
-    // 9. Second installment (8000) approved -> amountPaid=12000, balanceDue=0, PAID
+    const dupApprove1 = await request
+      .post(`/api/admin/payments/${pay1.id}/verify`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ decision: 'APPROVED', bankChecked: true });
+    expect(dupApprove1.status).toBe(409);
+
+    // 10. Second installment (1800) approved -> amountPaid=2800, balanceDue=0, PAID, booking CONFIRMED
     const pay2Res = await request
       .post(`/api/invoices/${generatedInv.id}/payments`)
       .set('Authorization', `Bearer ${custAToken}`)
-      .field('amount', '8000')
+      .field('amount', '1800')
       .field('bankName', 'Commercial Bank of Ethiopia')
       .field('transactionReference', `INVF-TX2-${Date.now()}`)
       .field('transferDate', '2026-12-06')
@@ -309,9 +335,37 @@ describe('Booking Approval -> Invoice Generation -> Customer Payment Workflow', 
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ decision: 'APPROVED', bankChecked: true });
     expect(approve2.status).toBe(200);
-    expect(approve2.body.data.invoice.amountPaid).toBe('12000');
+    expect(approve2.body.data.invoice.amountPaid).toBe('2800');
     expect(approve2.body.data.invoice.balanceDue).toBe('0');
     expect(approve2.body.data.invoice.status).toBe('PAID');
+
+    // 11. Admin opens customer Telegram link & marks delivered -> status DELIVERED, booking COMPLETED, customer notified
+    const bookingDetailRes = await request
+      .get(`/api/admin/bookings/${bookingId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(bookingDetailRes.status).toBe(200);
+    expect(bookingDetailRes.body.data.booking.customer.telegramLink).toContain('https://t.me/');
+    expect(bookingDetailRes.body.data.booking.financeSummary.isPaymentSatisfied).toBe(true);
+
+    const deliverRes = await request
+      .post(`/api/admin/bookings/${bookingId}/mark-delivered`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ channel: 'TELEGRAM', deliveryNotes: 'Sent 10 edited portraits on Telegram.' });
+    expect(deliverRes.status).toBe(200);
+    expect(deliverRes.body.data.delivery.status).toBe('DELIVERED');
+    expect(deliverRes.body.data.delivery.deliveredAt).toBeTruthy();
+
+    const custNotifsRes = await request
+      .get('/api/notifications')
+      .set('Authorization', `Bearer ${custAToken}`);
+    expect(custNotifsRes.status).toBe(200);
+    expect(
+      custNotifsRes.body.data.items.some(
+        (n: { type: string; message: string }) =>
+          n.type === 'DELIVERY' &&
+          n.message.includes('Your photographs have been delivered!')
+      )
+    ).toBe(true);
   });
 
   it('does not generate standard-price invoices for CUSTOM bookings until quotation is accepted', async () => {

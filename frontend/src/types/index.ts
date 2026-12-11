@@ -11,6 +11,7 @@ export type DeliveryChannel =
   | 'OTHER';
 export type ExternalDeliveryStatus =
   | 'READY'
+  | 'DELIVERED'
   | 'SENT'
   | 'CUSTOMER_CONFIRMED'
   | 'FAILED'
@@ -66,17 +67,6 @@ export interface PaginatedResult<T> {
   pagination: PaginationMeta;
 }
 
-export interface ServicePackage {
-  id: string;
-  serviceId: string;
-  name: string;
-  description: string | null;
-  price: string;
-  includedPhotos: number | null;
-  durationMinutes: number | null;
-  isActive: boolean;
-}
-
 export interface ServiceItem {
   id: string;
   name: string;
@@ -84,7 +74,6 @@ export interface ServiceItem {
   basePrice: string | null;
   durationMinutes: number | null;
   isActive: boolean;
-  packages: ServicePackage[];
 }
 
 export interface StudioSettings {
@@ -272,6 +261,10 @@ export interface InvoiceSummary {
   discountAmount: string;
   taxAmount: string;
   totalAmount: string;
+  itemQuantity?: number | null;
+  pricePerItem?: string | null;
+  calculatedTotal?: string | null;
+  priceAdjustmentReason?: string | null;
   amountPaid: string;
   balanceDue: string;
   depositPercentage?: string;
@@ -581,8 +574,14 @@ export interface BookingSummary {
   proposedBy?: string | null;
   proposedAt?: string | null;
   createdAt: string;
+  itemQuantity?: number | null;
+  pricePerItem?: string | null;
+  calculatedTotal?: string | null;
+  agreedPrice?: string | null;
+  priceAdjustmentReason?: string | null;
+  priceConfirmedAt?: string | null;
   service?: ServiceItem;
-  package?: ServicePackage | null;
+  package?: { id: string; name: string; price?: string } | null;
   customer?: {
     id: string;
     telegramUsername?: string | null;
@@ -601,6 +600,30 @@ export interface BookingSummary {
   contract?: Contract | null;
   invoices?: InvoiceSummary[];
   externalDelivery?: ExternalDelivery | null;
+  financeSummary?: BookingFinanceSummary;
+}
+
+export interface BookingFinanceSummary {
+  currencyCode: string;
+  totalPrice: string | null;
+  depositPercentage: string;
+  depositRequired: string | null;
+  totalPaid: string;
+  remainingBalance: string | null;
+  paymentStatus: 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' | 'VOID';
+  canUpdatePrice: boolean;
+  hasPendingPayments: boolean;
+  itemQuantity?: number | null;
+  pricePerItem?: string | null;
+  calculatedTotal?: string | null;
+  agreedPrice?: string | null;
+  priceAdjustmentReason?: string | null;
+  priceConfirmedAt?: string | null;
+  isFinalPriceConfirmed?: boolean;
+  hasActiveInvoice?: boolean;
+  activeInvoiceId?: string | null;
+  activeInvoiceStatus?: string | null;
+  isPaymentSatisfied?: boolean;
 }
 
 export interface FeedbackItem {
@@ -893,15 +916,6 @@ export interface ServicesPopularityReportData {
     revenue: number;
     revenueDecimal: string;
   }>;
-  packages: Array<{
-    packageId: string;
-    packageName: string;
-    serviceName: string;
-    totalBookings: number;
-    price: string;
-    revenue: number;
-    revenueDecimal: string;
-  }>;
 }
 
 export interface CustomerHistoryReportData {
@@ -1009,13 +1023,11 @@ export interface PublicTestimonial {
   isReviewed: boolean;
   createdAt: string;
   serviceName: string | null;
-  packageName: string | null;
   clientName: string;
 }
 
 export interface PublicLandingMetrics {
   activeServicesCount: number;
-  activePackagesCount: number;
   completedBookingsCount: number;
   visibleTestimonialsCount: number;
   averageRating: number | null;

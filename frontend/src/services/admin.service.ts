@@ -3,7 +3,6 @@ import type {
   ApiResponse,
   PaginatedResult,
   ServiceItem,
-  ServicePackage,
   StudioBankAccount,
   StudioSettings,
   User,
@@ -88,7 +87,7 @@ export async function deleteAdminUser(id: string): Promise<void> {
   await api.delete(`/admin/users/${id}`);
 }
 
-// ── Services & Packages ───────────────────────────────────────────────────────
+// ── Services ──────────────────────────────────────────────────────────────────
 
 export async function fetchAdminServices(isActive?: boolean): Promise<ServiceItem[]> {
   const res = await api.get<ApiResponse<{ services: ServiceItem[] }>>('/admin/services', {
@@ -136,70 +135,14 @@ export async function toggleAdminServiceStatus(
   return res.data.data!.service;
 }
 
-export async function createAdminPackage(
-  serviceId: string,
-  payload: {
-    name: string;
-    description?: string | null;
-    price: number;
-    includedPhotos?: number | null;
-    durationMinutes?: number | null;
-    isActive?: boolean;
-  }
-): Promise<ServicePackage> {
-  const res = await api.post<ApiResponse<{ package: ServicePackage }>>(
-    `/admin/services/${serviceId}/packages`,
-    payload
-  );
-  return res.data.data!.package;
-}
-
-export async function updateAdminPackage(
-  packageId: string,
-  payload: {
-    name?: string;
-    description?: string | null;
-    price?: number;
-    includedPhotos?: number | null;
-    durationMinutes?: number | null;
-    isActive?: boolean;
-  }
-): Promise<ServicePackage> {
-  const res = await api.patch<ApiResponse<{ package: ServicePackage }>>(
-    `/admin/packages/${packageId}`,
-    payload
-  );
-  return res.data.data!.package;
-}
-
-export async function toggleAdminPackageStatus(
-  packageId: string,
-  activate: boolean
-): Promise<ServicePackage> {
-  const action = activate ? 'reactivate' : 'deactivate';
-  const res = await api.patch<ApiResponse<{ package: ServicePackage }>>(
-    `/admin/packages/${packageId}/${action}`
-  );
-  return res.data.data!.package;
-}
-
 export interface ServiceDeleteSummary {
   serviceId: string;
   name: string;
   counts: {
-    packages: number;
+    packages?: number;
     bookings: number;
     invoices: number;
     payments: number;
-  };
-}
-
-export interface PackageDeleteSummary {
-  packageId: string;
-  name: string;
-  serviceName: string;
-  counts: {
-    linkedBookings: number;
   };
 }
 
@@ -210,21 +153,8 @@ export async function fetchAdminServiceDeleteSummary(id: string): Promise<Servic
   return res.data.data!;
 }
 
-export async function fetchAdminPackageDeleteSummary(
-  packageId: string
-): Promise<PackageDeleteSummary> {
-  const res = await api.get<ApiResponse<PackageDeleteSummary>>(
-    `/admin/packages/${packageId}/delete-summary`
-  );
-  return res.data.data!;
-}
-
 export async function deleteAdminService(id: string): Promise<void> {
   await api.delete(`/admin/services/${id}`);
-}
-
-export async function deleteAdminPackage(packageId: string): Promise<void> {
-  await api.delete(`/admin/packages/${packageId}`);
 }
 
 // ── Studio Settings & Bank Accounts ───────────────────────────────────────────

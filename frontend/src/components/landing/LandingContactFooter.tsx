@@ -129,8 +129,8 @@ export default function LandingContactFooter({
                       Session Inquiries
                     </h3>
                     <p className="mt-2 break-words text-xs leading-relaxed text-luxury-warmgray">
-                      Request photography services, packages, or bespoke coverage dates through your
-                      client account.
+                      Request photography services or bespoke coverage dates through your client
+                      account.
                     </p>
                   </div>
                 </RevealOnScroll>

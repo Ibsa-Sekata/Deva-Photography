@@ -651,26 +651,3 @@ export async function getServiceDeleteSummary(serviceId: bigint) {
     },
   };
 }
-
-export async function getPackageDeleteSummary(packageId: bigint) {
-  const pkg = await prisma.servicePackage.findUnique({
-    where: { id: packageId },
-    include: { service: { select: { name: true } } },
-  });
-  if (!pkg) {
-    throw AppError.notFound('Package not found.', 'PACKAGE_NOT_FOUND');
-  }
-
-  const linkedBookings = await prisma.booking.count({
-    where: { packageId: pkg.id },
-  });
-
-  return {
-    packageId: pkg.id.toString(),
-    name: pkg.name,
-    serviceName: pkg.service.name,
-    counts: {
-      linkedBookings,
-    },
-  };
-}

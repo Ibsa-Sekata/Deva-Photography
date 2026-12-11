@@ -24,6 +24,7 @@ import type {
 
 const CHANNELS: DeliveryChannel[] = ['TELEGRAM', 'WHATSAPP', 'INSTAGRAM', 'FACEBOOK', 'OTHER'];
 const STATUSES: ExternalDeliveryStatus[] = [
+  'DELIVERED',
   'READY',
   'SENT',
   'CUSTOMER_CONFIRMED',
@@ -43,7 +44,7 @@ export default function AdminDeliveriesPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [bookingId, setBookingId] = useState('');
   const [channel, setChannel] = useState<DeliveryChannel>('TELEGRAM');
-  const [status, setStatus] = useState<ExternalDeliveryStatus>('SENT');
+  const [status, setStatus] = useState<ExternalDeliveryStatus>('DELIVERED');
   const [deliveredAt, setDeliveredAt] = useState(() => new Date().toISOString().slice(0, 16));
   const [deliveryNotes, setDeliveryNotes] = useState('');
   const [failureReason, setFailureReason] = useState('');
@@ -93,7 +94,7 @@ export default function AdminDeliveriesPage() {
     } else {
       setBookingId('');
       setChannel('TELEGRAM');
-      setStatus('SENT');
+      setStatus('DELIVERED');
       setDeliveredAt(new Date().toISOString().slice(0, 16));
       setDeliveryNotes('');
       setFailureReason('');

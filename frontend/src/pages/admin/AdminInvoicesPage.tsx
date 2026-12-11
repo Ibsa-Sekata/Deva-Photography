@@ -157,7 +157,7 @@ export default function AdminInvoicesPage() {
           <EmptyState
             icon={FileText}
             title="No invoices issued yet"
-            description="Invoices are automatically generated when standard bookings are approved or custom quotations are accepted, or can be issued manually."
+            description="Open a customer's approved booking in Bookings -> Manage to set quantity and final pricing, then click Create and Send Invoice."
           />
         ) : (
           <div className="studio-card overflow-hidden">
@@ -199,8 +199,12 @@ export default function AdminInvoicesPage() {
                         </p>
                         <p className="text-slate-500">
                           {inv.booking?.service?.name ?? inv.booking?.bookingType ?? '—'}
-                          {inv.booking?.package ? ` · ${inv.booking.package.name}` : ''}
                         </p>
+                        {inv.itemQuantity != null && inv.pricePerItem && (
+                          <p className="text-[11px] text-slate-500">
+                            {inv.itemQuantity} × {inv.currencyCode} {inv.pricePerItem}
+                          </p>
+                        )}
                       </td>
                       <td className="px-5 py-4 font-medium">
                         {inv.currencyCode} {inv.totalAmount}
@@ -280,6 +284,30 @@ export default function AdminInvoicesPage() {
       >
         {selectedInvoice && (
           <div className="space-y-4">
+            {(selectedInvoice.itemQuantity != null || selectedInvoice.pricePerItem != null) && (
+              <div className="rounded-xl border border-amber-200/70 bg-amber-50/40 px-4 py-2.5 text-xs text-slate-700 flex flex-wrap gap-4">
+                <span>
+                  Quantity: <strong className="text-studio-navy">{selectedInvoice.itemQuantity ?? '—'}</strong>
+                </span>
+                <span>
+                  Price / Item:{' '}
+                  <strong className="text-studio-navy">
+                    {selectedInvoice.pricePerItem
+                      ? `${selectedInvoice.currencyCode} ${selectedInvoice.pricePerItem}`
+                      : '—'}
+                  </strong>
+                </span>
+                {selectedInvoice.calculatedTotal && (
+                  <span>
+                    Calculated Total:{' '}
+                    <strong className="text-studio-navy">
+                      {selectedInvoice.currencyCode} {selectedInvoice.calculatedTotal}
+                    </strong>
+                  </span>
+                )}
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-xs sm:grid-cols-4">
               <div>
                 <p className="text-slate-500">Total Amount</p>
@@ -355,8 +383,8 @@ export default function AdminInvoicesPage() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title="Issue Invoice"
-        subtitle="Leave Subtotal blank to automatically use the accepted quotation or package price."
+        title="Create and Send Invoice"
+        subtitle="Leave Subtotal blank to use the confirmed post-session final price saved on the booking."
       >
         <form onSubmit={handleCreate} className="space-y-4">
           <div>

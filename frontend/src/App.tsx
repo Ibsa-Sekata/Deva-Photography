@@ -21,7 +21,6 @@ const ChangePasswordPage = lazy(() => import('./pages/auth/ChangePasswordPage'))
 const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage'));
 const AdminUsersPage = lazy(() => import('./pages/admin/AdminUsersPage'));
 const AdminServicesPage = lazy(() => import('./pages/admin/AdminServicesPage'));
-const AdminPackagesPage = lazy(() => import('./pages/admin/AdminPackagesPage'));
 const AdminBookingsPage = lazy(() => import('./pages/admin/AdminBookingsPage'));
 const AdminAppointmentsPage = lazy(() => import('./pages/admin/AdminAppointmentsPage'));
 const AdminQuotationsPage = lazy(() => import('./pages/admin/AdminQuotationsPage'));
@@ -93,7 +92,6 @@ function App() {
                 <Route path="/admin/customers" element={<AdminUsersPage />} />
                 <Route path="/admin/users" element={<AdminUsersPage />} />
                 <Route path="/admin/services" element={<AdminServicesPage />} />
-                <Route path="/admin/packages" element={<AdminPackagesPage />} />
                 <Route path="/admin/bookings" element={<AdminBookingsPage />} />
                 <Route path="/admin/appointments" element={<AdminAppointmentsPage />} />
                 <Route path="/admin/quotations" element={<AdminQuotationsPage />} />

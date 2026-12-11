@@ -7,6 +7,7 @@ import {
 } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 import * as stController from '../controllers/statementDocument.controller';
+import * as bookingController from '../controllers/booking.controller';
 import { bookingIdParamSchema, idParamSchema } from '../validators/common.validator';
 import { createBookingStatementSchema } from '../validators/statementDelivery.validator';
 
@@ -45,6 +46,15 @@ statementRouter.get(
   requireRole(UserRole.CUSTOMER, UserRole.ADMIN),
   validate({ params: idParamSchema }),
   stController.downloadInvoicePdf
+);
+
+statementRouter.get(
+  '/bookings/:id/summary/pdf',
+  authenticate,
+  requirePasswordChanged,
+  requireRole(UserRole.CUSTOMER, UserRole.ADMIN),
+  validate({ params: idParamSchema }),
+  bookingController.downloadBookingSummaryPdf
 );
 
 export const adminStatementRouter = Router();

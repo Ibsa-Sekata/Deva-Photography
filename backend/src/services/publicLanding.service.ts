@@ -50,7 +50,6 @@ export async function getPublicLandingData() {
           booking: {
             select: {
               service: { select: { name: true } },
-              package: { select: { name: true } },
             },
           },
           customer: {
@@ -70,10 +69,6 @@ export async function getPublicLandingData() {
       }),
     ]);
 
-  const activePackagesCount = (
-    services as Array<{ packages?: unknown[] }>
-  ).reduce((sum, s) => sum + (Array.isArray(s.packages) ? s.packages.length : 0), 0);
-
   const testimonials = visibleFeedback.map((item) => ({
     id: item.id,
     rating: item.rating,
@@ -82,7 +77,6 @@ export async function getPublicLandingData() {
     isReviewed: item.reviewedAt !== null,
     createdAt: item.createdAt,
     serviceName: item.booking?.service?.name ?? null,
-    packageName: item.booking?.package?.name ?? null,
     clientName: formatPublicClientName(item.customer?.user?.fullName),
   }));
 
@@ -97,7 +91,6 @@ export async function getPublicLandingData() {
     testimonials,
     metrics: {
       activeServicesCount: services.length,
-      activePackagesCount,
       completedBookingsCount,
       visibleTestimonialsCount: feedbackAggregates._count._all,
       averageRating:

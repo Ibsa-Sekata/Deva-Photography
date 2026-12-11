@@ -277,8 +277,7 @@ export default function AdminAppointmentsPage() {
                     <StatusBadge status={a.status} />
                   </div>
                   <p className="text-sm font-medium text-slate-800">
-                    {a.service?.name}{' '}
-                    {a.package ? `— ${a.package.name}` : '(Custom Request)'}
+                    {a.service?.name ?? 'Photography Session'}
                   </p>
                   <p className="text-xs text-slate-500">
                     {new Date(a.requestedDate).toLocaleDateString()} at{' '}

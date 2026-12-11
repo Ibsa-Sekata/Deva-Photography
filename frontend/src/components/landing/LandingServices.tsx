@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Camera, Check, Clock, Images, X } from 'lucide-react';
+import { ArrowRight, Camera, Check, Clock, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { PublicStudioSummary, ServiceItem, User } from '../../types';
 import { formatLandingMoney, getServiceEditorialVisual } from './landingUtils';
@@ -279,44 +279,14 @@ export default function LandingServices({
                       'Tailored editorial coverage, composed lighting direction, and curated private gallery delivery.'}
                   </p>
 
-                  {activeService.packages.length > 0 ? (
-                    <div className="mt-6 border-t border-luxury-obsidian/10 pt-5">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-luxury-charcoal">
-                        Available Packages in Booking Portal
-                      </p>
-                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                        {activeService.packages.map((pkg) => (
-                          <div
-                            key={pkg.id}
-                            className="rounded-[12px] border border-luxury-obsidian/10 bg-luxury-cream/70 p-4 transition-colors hover:border-luxury-gold/60"
-                          >
-                            <div className="flex items-baseline justify-between gap-2">
-                              <span className="font-serif text-base font-medium text-luxury-obsidian">
-                                {pkg.name}
-                              </span>
-                              <span className="text-xs font-semibold text-luxury-bronze">
-                                {formatLandingMoney(pkg.price, studio.currencyCode)}
-                              </span>
-                            </div>
-                            {pkg.includedPhotos !== null && (
-                              <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-luxury-warmgray">
-                                <Images className="h-3.5 w-3.5 text-luxury-bronze" />
-                                {pkg.includedPhotos} Edited Deliverables
-                              </p>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="mt-6 flex items-start gap-2.5 rounded-[12px] border border-luxury-obsidian/10 bg-luxury-cream/60 p-4 text-xs leading-relaxed text-luxury-warmgray">
-                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-luxury-bronze" />
-                      <span>
-                        Custom quotation service: submit your preferred date and brief in the client
-                        portal to receive an itemized studio quotation and digital contract.
-                      </span>
-                    </div>
-                  )}
+                  <div className="mt-6 flex items-start gap-2.5 rounded-[12px] border border-luxury-obsidian/10 bg-luxury-cream/60 p-4 text-xs leading-relaxed text-luxury-warmgray">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-luxury-bronze" />
+                    <span>
+                      {hasPrice
+                        ? 'Select your preferred date and time in the client booking portal; the studio administrator will review your request and confirm final pricing.'
+                        : 'Select your preferred date and brief in the client portal; the studio administrator will review your request and set an agreed booking price.'}
+                    </span>
+                  </div>
 
                   <div className="mt-7 flex flex-col gap-3 border-t border-luxury-obsidian/10 pt-5 sm:flex-row sm:items-center sm:justify-between">
                     <span className="text-xs text-luxury-warmgray">

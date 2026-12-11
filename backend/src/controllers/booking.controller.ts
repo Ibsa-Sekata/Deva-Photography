@@ -239,3 +239,49 @@ export const deleteAppointment = asyncHandler(async (req: Request, res: Response
     data: { booking },
   });
 });
+
+export const updateBookingAgreedPrice = asyncHandler(async (req: Request, res: Response) => {
+  const bookingId = req.params.id as unknown as bigint;
+  const booking = await bookingService.updateBookingAgreedPriceByAdmin({
+    adminUserId: req.user!.userId,
+    bookingId,
+    data: req.body,
+    ipAddress: req.ip,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: 'Agreed booking price updated successfully.',
+    data: { booking },
+  });
+});
+
+export const setBookingFinalPrice = asyncHandler(async (req: Request, res: Response) => {
+  const bookingId = req.params.id as unknown as bigint;
+  const booking = await bookingService.setBookingFinalPriceByAdmin({
+    adminUserId: req.user!.userId,
+    bookingId,
+    data: req.body,
+    ipAddress: req.ip,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: 'Final booking quantity and price confirmed.',
+    data: { booking },
+  });
+});
+
+export const downloadBookingSummaryPdf = asyncHandler(async (req: Request, res: Response) => {
+  const bookingId = req.params.id as unknown as bigint;
+  const pdf = await bookingService.getAuthorizedBookingSummaryPdf({
+    userId: req.user!.userId,
+    role: req.user!.role,
+    bookingId,
+  });
+
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${pdf.filename}"`);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.send(pdf.buffer);
+});

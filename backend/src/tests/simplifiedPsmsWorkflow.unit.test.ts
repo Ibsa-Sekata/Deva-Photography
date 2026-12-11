@@ -492,17 +492,8 @@ describe('Phase 11 Simplified Two-Role PSMS & Telegram Delivery Workflow (Unit)'
       isActive: true,
       durationMinutes: 60,
     };
-    const activePackage = {
-      id: 20n,
-      serviceId: 10n,
-      isActive: true,
-      price: new Prisma.Decimal('4000.00'),
-      durationMinutes: 60,
-    };
     mockPrisma.service.findUnique.mockResolvedValue(activeService);
     mockPrisma.service.findFirst.mockResolvedValue(activeService);
-    mockPrisma.servicePackage.findUnique.mockResolvedValue(activePackage);
-    mockPrisma.servicePackage.findFirst.mockResolvedValue(activePackage);
     // Blocked date trigger
     mockPrisma.studioBlockedDate.findUnique.mockResolvedValueOnce({
       id: 1n,
@@ -516,7 +507,6 @@ describe('Phase 11 Simplified Two-Role PSMS & Telegram Delivery Workflow (Unit)'
       token: custAToken,
       body: {
         serviceId: '10',
-        packageId: '20',
         requestedDate: '2026-12-28',
         requestedStartTime: '10:00',
         bookingType: 'STANDARD',
@@ -534,7 +524,7 @@ describe('Phase 11 Simplified Two-Role PSMS & Telegram Delivery Workflow (Unit)'
         requestedStartTime: new Date('1970-01-01T10:00:00.000Z'),
         durationMinutes: 60,
         service: { durationMinutes: 60 },
-        package: { durationMinutes: 60 },
+        package: null,
       },
     ]);
 
@@ -544,7 +534,6 @@ describe('Phase 11 Simplified Two-Role PSMS & Telegram Delivery Workflow (Unit)'
       token: custAToken,
       body: {
         serviceId: '10',
-        packageId: '20',
         requestedDate: '2026-12-29',
         requestedStartTime: '10:30',
         bookingType: 'STANDARD',

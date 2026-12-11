@@ -11,6 +11,7 @@ import { bookingIdParamSchema, idParamSchema } from '../validators/common.valida
 import {
   customerDeliveryActionSchema,
   listDeliveriesQuerySchema,
+  markBookingDeliveredSchema,
   upsertExternalDeliverySchema,
 } from '../validators/statementDelivery.validator';
 
@@ -65,6 +66,12 @@ adminExternalDeliveryRouter.post(
   '/bookings/:bookingId/delivery',
   validate({ params: bookingIdParamSchema, body: upsertExternalDeliverySchema }),
   deliveryController.upsertExternalDelivery
+);
+
+adminExternalDeliveryRouter.post(
+  '/bookings/:bookingId/mark-delivered',
+  validate({ params: bookingIdParamSchema, body: markBookingDeliveredSchema }),
+  deliveryController.markBookingDelivered
 );
 
 adminExternalDeliveryRouter.delete(

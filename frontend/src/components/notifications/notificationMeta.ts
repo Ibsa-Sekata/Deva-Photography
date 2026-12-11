@@ -134,10 +134,10 @@ export function resolveNotificationTarget(
   if (role === 'ADMIN') {
     const map: Record<string, { to: string; label: string }> = {
       bookings: { to: '/admin/bookings', label: 'Open Booking' },
-      quotations: { to: '/admin/quotations', label: 'Open Quotation' },
-      booking_statements: { to: '/admin/statements', label: 'Open Statement' },
-      statements: { to: '/admin/statements', label: 'Open Statement' },
-      contracts: { to: '/admin/contracts', label: 'Open Contract' },
+      quotations: { to: '/admin/bookings', label: 'Open Booking' },
+      booking_statements: { to: '/admin/bookings', label: 'Open Booking' },
+      statements: { to: '/admin/bookings', label: 'Open Booking' },
+      contracts: { to: '/admin/bookings', label: 'Open Booking' },
       invoices: { to: '/admin/invoices', label: 'Open Invoice' },
       payments: { to: '/admin/payments', label: 'Verify Payment' },
       external_deliveries: { to: '/admin/deliveries', label: 'Open Delivery' },
@@ -150,10 +150,10 @@ export function resolveNotificationTarget(
 
   const customerMap: Record<string, { to: string; label: string }> = {
     bookings: { to: '/customer/bookings', label: 'Open Booking' },
-    quotations: { to: '/customer/bookings', label: 'Review Quotation' },
-    booking_statements: { to: '/customer/statements', label: 'View Statement' },
-    statements: { to: '/customer/statements', label: 'View Statement' },
-    contracts: { to: '/customer/bookings', label: 'Review Contract' },
+    quotations: { to: '/customer/bookings', label: 'Open Booking' },
+    booking_statements: { to: '/customer/bookings', label: 'Open Booking' },
+    statements: { to: '/customer/bookings', label: 'Open Booking' },
+    contracts: { to: '/customer/bookings', label: 'Review Terms' },
     invoices: { to: '/customer/invoices', label: 'Open Invoice' },
     payments: { to: '/customer/payments', label: 'View Payment' },
     external_deliveries: { to: '/customer/deliveries', label: 'View Delivery' },

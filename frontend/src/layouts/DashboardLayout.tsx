@@ -19,8 +19,6 @@ import {
   ChevronDown,
   ChevronRight,
   CreditCard,
-  FileCheck2,
-  FileSpreadsheet,
   FileText,
   History,
   KeyRound,
@@ -29,7 +27,6 @@ import {
   LogOut,
   Menu,
   MessageSquareHeart,
-  Package,
   Receipt,
   Search,
   Send,
@@ -122,21 +119,10 @@ function getNavItems(role: UserRole, unreadCount: number): NavItem[] {
           children: [
             { label: 'Appointments Calendar', to: '/admin/appointments', icon: CalendarClock },
             { label: 'All Bookings', to: '/admin/bookings', icon: CalendarDays },
-            { label: 'Quotations', to: '/admin/quotations', icon: FileSpreadsheet },
-            { label: 'Statements', to: '/admin/statements', icon: FileText },
-            { label: 'Contracts', to: '/admin/contracts', icon: FileCheck2 },
           ],
         },
         { id: 'customers', label: 'Customers', to: '/admin/customers', icon: Users },
-        {
-          id: 'services-packages',
-          label: 'Services & Packages',
-          icon: Camera,
-          children: [
-            { label: 'Services', to: '/admin/services', icon: Camera },
-            { label: 'Packages', to: '/admin/packages', icon: Package },
-          ],
-        },
+        { id: 'services', label: 'Services', to: '/admin/services', icon: Camera },
         {
           id: 'finance',
           label: 'Finance',
@@ -165,7 +151,6 @@ function getNavItems(role: UserRole, unreadCount: number): NavItem[] {
       return [
         { id: 'dashboard', label: 'Dashboard', to: '/customer', icon: LayoutDashboard },
         { id: 'bookings', label: 'My Bookings', to: '/customer/bookings', icon: CalendarDays },
-        { id: 'statements', label: 'My Statements', to: '/customer/statements', icon: FileSpreadsheet },
         { id: 'invoices', label: 'My Invoices', to: '/customer/invoices', icon: FileText },
         { id: 'payments', label: 'My Payments', to: '/customer/payments', icon: CreditCard },
         { id: 'deliveries', label: 'My Delivery Status', to: '/customer/deliveries', icon: Send },
@@ -203,7 +188,7 @@ function getSearchableNavItems(role: UserRole, navItems: NavItem[], unreadCount:
     });
     flat.push({ label: 'My Profile', to: '/profile', icon: UserIcon });
   } else {
-    flat.push({ label: 'Services & Packages', to: '/customer/services', icon: Camera });
+    flat.push({ label: 'Services', to: '/customer/services', icon: Camera });
   }
   return flat;
 }

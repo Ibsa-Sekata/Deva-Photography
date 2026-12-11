@@ -8,7 +8,6 @@ import { hashPassword } from '../utils/crypto';
 const request = supertest(app);
 const createdEmails: string[] = [];
 const createdServiceIds: bigint[] = [];
-const createdPackageIds: bigint[] = [];
 
 function uniqueEmail(prefix: string): string {
   const email = `${prefix}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}@test.psms.local`;
@@ -16,7 +15,7 @@ function uniqueEmail(prefix: string): string {
   return email;
 }
 
-describe('Phase 3A — Services and Packages', () => {
+describe('Phase 3A — Services Catalogue', () => {
   let adminToken = '';
   let customerToken = '';
 
@@ -59,11 +58,6 @@ describe('Phase 3A — Services and Packages', () => {
   });
 
   afterAll(async () => {
-    if (createdPackageIds.length > 0) {
-      await prisma.servicePackage.deleteMany({
-        where: { id: { in: createdPackageIds } },
-      });
-    }
     if (createdServiceIds.length > 0) {
       await prisma.service.deleteMany({
         where: { id: { in: createdServiceIds } },
@@ -98,7 +92,7 @@ describe('Phase 3A — Services and Packages', () => {
     expect(negativePrice.status).toBe(400);
   });
 
-  it('creates, updates, deactivates, and reactivates services and packages while filtering public catalogue', async () => {
+  it('creates, updates, deactivates, and reactivates services while filtering public catalogue and removing package routes', async () => {
     // Create service
     const svcRes = await request
       .post('/api/admin/services')
@@ -114,55 +108,29 @@ describe('Phase 3A — Services and Packages', () => {
     const serviceId = svcRes.body.data.service.id as string;
     createdServiceIds.push(BigInt(serviceId));
 
-    // Create package with negative price -> 400
-    const badPkg = await request
+    // Removed package routes return 404
+    const removedPkgPost = await request
       .post(`/api/admin/services/${serviceId}/packages`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ name: 'Bad Package', price: -5 });
-    expect(badPkg.status).toBe(400);
+      .send({ name: 'Removed Package', price: 1000 });
+    expect(removedPkgPost.status).toBe(404);
 
-    // Create valid package
-    const pkgRes = await request
-      .post(`/api/admin/services/${serviceId}/packages`)
+    // Update service
+    const updateSvc = await request
+      .patch(`/api/admin/services/${serviceId}`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        name: 'Gold Wedding Package',
-        description: '8 hours + album',
-        price: 25000.5,
-        includedPhotos: 200,
-        durationMinutes: 480,
-      });
-    expect(pkgRes.status).toBe(201);
-    const packageId = pkgRes.body.data.package.id as string;
-    createdPackageIds.push(BigInt(packageId));
-    expect(pkgRes.body.data.package.price).toBe('25000.5');
+      .send({ basePrice: 17500 });
+    expect(updateSvc.status).toBe(200);
+    expect(updateSvc.body.data.service.basePrice).toBe('17500');
 
-    // Update package
-    const updatePkg = await request
-      .patch(`/api/admin/packages/${packageId}`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({ price: 27500 });
-    expect(updatePkg.status).toBe(200);
-    expect(updatePkg.body.data.package.price).toBe('27500');
-
-    // Public catalogue shows active service & active package
+    // Public catalogue shows active service without packages
     const pubList = await request.get('/api/services');
     expect(pubList.status).toBe(200);
     const foundSvc = pubList.body.data.services.find(
       (s: { id: string }) => s.id === serviceId
     );
     expect(foundSvc).toBeDefined();
-    expect(foundSvc.packages.length).toBe(1);
-
-    // Deactivate package -> hidden from public service detail
-    const deactPkg = await request
-      .patch(`/api/admin/packages/${packageId}/deactivate`)
-      .set('Authorization', `Bearer ${adminToken}`);
-    expect(deactPkg.status).toBe(200);
-
-    const pubDetailAfterPkgDeact = await request.get(`/api/services/${serviceId}`);
-    expect(pubDetailAfterPkgDeact.status).toBe(200);
-    expect(pubDetailAfterPkgDeact.body.data.service.packages.length).toBe(0);
+    expect(foundSvc.packages).toBeUndefined();
 
     // Deactivate service -> returns 404 on public detail, still visible to ADMIN
     const deactSvc = await request

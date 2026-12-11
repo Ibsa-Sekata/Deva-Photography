@@ -65,7 +65,6 @@ export default function CustomerStatementsPage() {
                   <p className="text-xs text-slate-600">
                     Booking: <strong>{st.booking?.bookingNumber}</strong> ·{' '}
                     {st.booking?.service?.name}
-                    {st.booking?.package ? ` (${st.booking.package.name})` : ''}
                   </p>
                   <p className="text-xs text-slate-500">
                     Issued {new Date(st.issuedAt).toLocaleDateString()} · Total:{' '}

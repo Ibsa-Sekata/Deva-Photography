@@ -5,7 +5,7 @@ import {
   ArrowRight,
   Building2,
   CalendarDays,
-  FileSpreadsheet,
+  CheckCircle2,
   FileText,
   Loader2,
   Phone,
@@ -67,6 +67,8 @@ export default function CustomerDashboardPage() {
 
   const openInvoicesCount =
     data?.invoices.filter((inv) => inv.status !== 'PAID' && inv.status !== 'VOID').length ?? 0;
+  const confirmedBookingsCount =
+    data?.bookings.filter((b) => b.status === 'CONFIRMED' || b.status === 'COMPLETED').length ?? 0;
 
   return (
     <DashboardLayout>
@@ -110,7 +112,7 @@ export default function CustomerDashboardPage() {
             </div>
 
             <p className="mt-3 max-w-xl text-sm text-slate-300">
-              Manage your photography session bookings, review statements and invoices, submit
+              Manage your photography session bookings, review pricing and terms, submit
               bank transfer receipts, and track external Telegram photo deliveries.
             </p>
             <div className="mt-5 flex flex-wrap gap-3">
@@ -119,10 +121,10 @@ export default function CustomerDashboardPage() {
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
-                to="/customer/statements"
+                to="/customer/bookings"
                 className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white hover:bg-white/20 transition"
               >
-                My Statements
+                My Bookings
               </Link>
               <Link
                 to="/customer/deliveries"
@@ -155,7 +157,7 @@ export default function CustomerDashboardPage() {
         {loading ? (
           <div className="studio-card flex items-center justify-center p-12 text-sm text-slate-500">
             <Loader2 className="mr-2 h-5 w-5 animate-spin text-brand-500" />
-            Loading your bookings, statements, invoices, and delivery status…
+            Loading your bookings, invoices, payments, and delivery status…
           </div>
         ) : (
           <>
@@ -175,10 +177,10 @@ export default function CustomerDashboardPage() {
                 accent="navy"
               />
               <StatCard
-                title="My Statements"
-                value={data?.totalStatements ?? 0}
-                subtitle="Downloadable booking statements"
-                icon={FileSpreadsheet}
+                title="Confirmed Sessions"
+                value={confirmedBookingsCount}
+                subtitle="Verified & completed bookings"
+                icon={CheckCircle2}
                 accent="purple"
               />
               <StatCard

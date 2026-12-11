@@ -429,12 +429,10 @@ describe('Admin Complete Cascading Permanent Deletion Workflow (Unit)', () => {
         { method: 'GET', url: '/api/admin/invoices/60/delete-summary' },
         { method: 'GET', url: '/api/admin/payments/70/delete-summary' },
         { method: 'GET', url: '/api/admin/services/10/delete-summary' },
-        { method: 'GET', url: '/api/admin/packages/11/delete-summary' },
         { method: 'DELETE', url: '/api/admin/users/101' },
         { method: 'DELETE', url: '/api/admin/bookings/50' },
         { method: 'DELETE', url: '/api/admin/appointments/50' },
         { method: 'DELETE', url: '/api/admin/services/10' },
-        { method: 'DELETE', url: '/api/admin/packages/11' },
         { method: 'DELETE', url: '/api/admin/bank-accounts/3' },
         { method: 'DELETE', url: '/api/admin/statements/20' },
         { method: 'DELETE', url: '/api/admin/quotations/30' },
@@ -818,22 +816,13 @@ describe('Admin Complete Cascading Permanent Deletion Workflow (Unit)', () => {
   });
 
   describe('Catalogue, Bank Accounts, Deliveries & Voided Expenses Deletion', () => {
-    it('unlinks bookings when deleting a Package and cascades dependent bookings when deleting a Service without deleting customers', async () => {
-      mockPrisma.servicePackage.findUnique.mockResolvedValueOnce({
-        id: 11n,
-        serviceId: 10n,
-        name: 'Gold Package',
-        price: new Prisma.Decimal('4000'),
-      });
-      mockPrisma.booking.updateMany.mockResolvedValueOnce({ count: 2 });
-      const pkgRes = await dispatchApp({
+    it('cascades dependent bookings and legacy package rows when deleting a Service without deleting customers', async () => {
+      const removedPkgRes = await dispatchApp({
         method: 'DELETE',
         url: '/api/admin/packages/11',
         token: adminToken,
       });
-      expect(pkgRes.status).toBe(200);
-      expect(pkgRes.body.data.unlinkedBookingsCount).toBe(2);
-      expect(mockPrisma.servicePackage.delete).toHaveBeenCalledWith({ where: { id: 11n } });
+      expect(removedPkgRes.status).toBe(404);
 
       mockPrisma.service.findUnique.mockResolvedValueOnce({
         id: 10n,

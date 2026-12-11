@@ -49,8 +49,16 @@ export const listDeliveriesQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
 
+export const markBookingDeliveredSchema = z
+  .object({
+    channel: z.nativeEnum(DeliveryChannel).default(DeliveryChannel.TELEGRAM),
+    deliveryNotes: z.string().trim().max(2000).nullable().optional(),
+  })
+  .strict();
+
 export const bookingIdParamOrBody = positiveId;
 export type CreateBookingStatementInput = z.infer<typeof createBookingStatementSchema>;
 export type UpsertExternalDeliveryInput = z.infer<typeof upsertExternalDeliverySchema>;
 export type CustomerDeliveryActionInput = z.infer<typeof customerDeliveryActionSchema>;
 export type ListDeliveriesQuery = z.infer<typeof listDeliveriesQuerySchema>;
+export type MarkBookingDeliveredInput = z.infer<typeof markBookingDeliveredSchema>;

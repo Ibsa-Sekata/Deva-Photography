@@ -1,7 +1,16 @@
-import { BookingStatus, BookingType, Prisma } from '@prisma/client';
+import {
+  BookingStatus,
+  BookingType,
+  InvoiceStatus,
+  PaymentStatus,
+  Prisma,
+  StatementStatus,
+  UserRole,
+} from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { AppError } from '../utils/AppError';
 import { buildTelegramLink } from '../utils/contact';
+import { buildBookingDocumentPdfBuffer } from '../utils/pdfReport';
 import { generateReferenceCode } from '../utils/refCode';
 import { serializeData } from '../utils/serializer';
 import { removePrivateFiles } from '../utils/upload';
@@ -11,6 +20,8 @@ import {
   AdminConfirmBookingInput,
   AdminProposeDateInput,
   AdminRescheduleBookingInput,
+  AdminSetFinalPriceInput,
+  AdminUpdateAgreedPriceInput,
   AdminUpdateBookingStatusInput,
   CreateBookingInput,
   CustomerRespondProposalInput,
@@ -50,6 +61,8 @@ const ALLOWED_BOOKING_TRANSITIONS: Record<BookingStatus, BookingStatus[]> = {
     BookingStatus.AWAITING_PAYMENT,
     BookingStatus.PARTIALLY_PAID,
     BookingStatus.CONFIRMED,
+    BookingStatus.IN_PROGRESS,
+    BookingStatus.COMPLETED,
     BookingStatus.CANCELLED,
   ],
   REJECTED: [],
@@ -68,8 +81,8 @@ const ALLOWED_BOOKING_TRANSITIONS: Record<BookingStatus, BookingStatus[]> = {
   ],
   QUOTATION_REJECTED: [BookingStatus.AWAITING_QUOTATION, BookingStatus.QUOTATION_SENT, BookingStatus.CANCELLED],
   AWAITING_CONTRACT: [BookingStatus.AWAITING_PAYMENT, BookingStatus.PARTIALLY_PAID, BookingStatus.CONFIRMED, BookingStatus.CANCELLED],
-  AWAITING_PAYMENT: [BookingStatus.PARTIALLY_PAID, BookingStatus.CONFIRMED, BookingStatus.CANCELLED],
-  PARTIALLY_PAID: [BookingStatus.CONFIRMED, BookingStatus.CANCELLED],
+  AWAITING_PAYMENT: [BookingStatus.PARTIALLY_PAID, BookingStatus.CONFIRMED, BookingStatus.COMPLETED, BookingStatus.CANCELLED],
+  PARTIALLY_PAID: [BookingStatus.CONFIRMED, BookingStatus.COMPLETED, BookingStatus.CANCELLED],
   CONFIRMED: [BookingStatus.IN_PROGRESS, BookingStatus.COMPLETED, BookingStatus.CANCELLED],
   IN_PROGRESS: [
     BookingStatus.AWAITING_CUSTOMER_REVIEW,
@@ -135,6 +148,15 @@ const bookingInclude = {
   },
   contract: true,
   invoices: {
+    include: {
+      payments: {
+        include: {
+          receipts: { orderBy: { uploadedAt: 'desc' as const } },
+          verificationEvents: { orderBy: { eventAt: 'desc' as const } },
+        },
+        orderBy: { createdAt: 'desc' as const },
+      },
+    },
     orderBy: { createdAt: 'desc' as const },
   },
   statements: {
@@ -183,6 +205,187 @@ function sanitizeBookingForCustomer<
     ...(enriched.contract && enriched.contract.status === 'DRAFT'
       ? { contract: null }
       : {}),
+  };
+}
+
+export type BookingFinancePaymentStatus = 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' | 'VOID';
+
+export interface BookingFinanceSummary {
+  currencyCode: string;
+  totalPrice: Prisma.Decimal | null;
+  depositPercentage: Prisma.Decimal;
+  depositRequired: Prisma.Decimal | null;
+  totalPaid: Prisma.Decimal;
+  remainingBalance: Prisma.Decimal | null;
+  paymentStatus: BookingFinancePaymentStatus;
+  canUpdatePrice: boolean;
+  hasPendingPayments: boolean;
+  itemQuantity: number | null;
+  pricePerItem: Prisma.Decimal | null;
+  calculatedTotal: Prisma.Decimal | null;
+  agreedPrice: Prisma.Decimal | null;
+  priceAdjustmentReason: string | null;
+  priceConfirmedAt: Date | null;
+  isFinalPriceConfirmed: boolean;
+  hasActiveInvoice: boolean;
+  activeInvoiceId: bigint | null;
+  activeInvoiceStatus: string | null;
+  isPaymentSatisfied: boolean;
+}
+
+const PRE_CONFIRMATION_PRICE_EDIT_STATUSES = new Set<string>([
+  BookingStatus.DRAFT,
+  BookingStatus.PENDING_APPROVAL,
+  BookingStatus.CHANGES_REQUESTED,
+  BookingStatus.APPROVED,
+  BookingStatus.AWAITING_QUOTATION,
+  BookingStatus.QUOTATION_SENT,
+  BookingStatus.QUOTATION_ACCEPTED,
+  BookingStatus.QUOTATION_REJECTED,
+  BookingStatus.AWAITING_CONTRACT,
+  BookingStatus.AWAITING_PAYMENT,
+  BookingStatus.PARTIALLY_PAID,
+  BookingStatus.IN_PROGRESS,
+]);
+
+export function computeBookingFinanceSummary(
+  booking: {
+    status: BookingStatus | string;
+    bookingType?: BookingType | string;
+    itemQuantity?: number | null;
+    pricePerItem?: Prisma.Decimal | null;
+    calculatedTotal?: Prisma.Decimal | null;
+    agreedPrice?: Prisma.Decimal | null;
+    priceAdjustmentReason?: string | null;
+    priceConfirmedAt?: Date | null;
+    package?: { price: Prisma.Decimal } | null;
+    service?: { basePrice: Prisma.Decimal | null } | null;
+    quotations?: Array<{ status: string; totalAmount: Prisma.Decimal; currencyCode?: string }>;
+    statements?: Array<{ status: string; agreedAmount: Prisma.Decimal; currencyCode?: string }>;
+    invoices?: Array<{
+      id?: bigint;
+      status: string;
+      totalAmount: Prisma.Decimal;
+      amountPaid: Prisma.Decimal;
+      currencyCode?: string;
+      itemQuantity?: number | null;
+      pricePerItem?: Prisma.Decimal | null;
+      calculatedTotal?: Prisma.Decimal | null;
+      priceAdjustmentReason?: string | null;
+      payments?: Array<{ status: string; amount: Prisma.Decimal }>;
+    }>;
+  },
+  settings?: { currencyCode?: string; depositPercentage?: Prisma.Decimal } | null
+): BookingFinanceSummary {
+  const depositPercentage = settings?.depositPercentage ?? new Prisma.Decimal('30.00');
+  const invoices = booking.invoices ?? [];
+  const activeInvoices = invoices.filter((inv) => inv.status !== InvoiceStatus.VOID);
+  const quotations = booking.quotations ?? [];
+  const statements = booking.statements ?? [];
+
+  const acceptedQuote = quotations.find((q) => q.status === 'ACCEPTED');
+  const issuedStatement = statements.find((st) => st.status === StatementStatus.ISSUED);
+  const latestQuote = quotations.find((q) => q.status !== 'VOID' && q.status !== 'REJECTED');
+
+  const currencyCode =
+    activeInvoices[0]?.currencyCode ??
+    acceptedQuote?.currencyCode ??
+    issuedStatement?.currencyCode ??
+    settings?.currencyCode ??
+    'ETB';
+
+  let totalPrice: Prisma.Decimal | null = null;
+  if (activeInvoices.length > 0) {
+    totalPrice = activeInvoices
+      .reduce((sum, inv) => sum.plus(inv.totalAmount), new Prisma.Decimal(0))
+      .toDecimalPlaces(2);
+  } else if (booking.agreedPrice !== undefined && booking.agreedPrice !== null) {
+    totalPrice = new Prisma.Decimal(booking.agreedPrice).toDecimalPlaces(2);
+  } else if (issuedStatement) {
+    totalPrice = new Prisma.Decimal(issuedStatement.agreedAmount).toDecimalPlaces(2);
+  } else if (acceptedQuote) {
+    totalPrice = new Prisma.Decimal(acceptedQuote.totalAmount).toDecimalPlaces(2);
+  } else if (latestQuote) {
+    totalPrice = new Prisma.Decimal(latestQuote.totalAmount).toDecimalPlaces(2);
+  }
+
+  let hasPendingPayments = false;
+  const totalPaid = activeInvoices
+    .reduce((sum, inv) => {
+      if (Array.isArray(inv.payments)) {
+        const invApprovedSum = inv.payments.reduce((pSum, p) => {
+          if (p.status === PaymentStatus.PENDING_RECEIPT || p.status === PaymentStatus.UNDER_VERIFICATION) {
+            hasPendingPayments = true;
+          }
+          return p.status === PaymentStatus.APPROVED ? pSum.plus(p.amount) : pSum;
+        }, new Prisma.Decimal(0));
+        return sum.plus(invApprovedSum);
+      }
+      return sum.plus(inv.amountPaid);
+    }, new Prisma.Decimal(0))
+    .toDecimalPlaces(2);
+
+  const depositRequired =
+    totalPrice !== null
+      ? totalPrice.mul(depositPercentage).div(100).toDecimalPlaces(2)
+      : null;
+
+  const remainingBalance =
+    totalPrice !== null
+      ? Prisma.Decimal.max(new Prisma.Decimal(0), totalPrice.minus(totalPaid)).toDecimalPlaces(2)
+      : null;
+
+  let paymentStatus: BookingFinancePaymentStatus = 'UNPAID';
+  if (activeInvoices.length === 0 && invoices.some((inv) => inv.status === InvoiceStatus.VOID) && totalPaid.lte(0)) {
+    paymentStatus = 'VOID';
+  } else if (totalPrice !== null && totalPrice.gt(0) && totalPaid.gte(totalPrice)) {
+    paymentStatus = 'PAID';
+  } else if (totalPaid.gt(0)) {
+    paymentStatus = 'PARTIALLY_PAID';
+  }
+
+  const activeInvoice = activeInvoices[0] ?? null;
+  const isFinalPriceConfirmed =
+    (booking.agreedPrice !== undefined && booking.agreedPrice !== null) ||
+    activeInvoices.length > 0;
+  const isPaymentSatisfied =
+    activeInvoices.length > 0 &&
+    ((totalPrice !== null && totalPrice.gt(0) && totalPaid.gte(totalPrice)) ||
+      (String(booking.status) === BookingStatus.CONFIRMED &&
+        (depositPercentage.lte(0) ||
+          (depositRequired !== null && totalPaid.gte(depositRequired)))));
+
+  return {
+    currencyCode,
+    totalPrice,
+    depositPercentage,
+    depositRequired,
+    totalPaid,
+    remainingBalance,
+    paymentStatus,
+    canUpdatePrice: PRE_CONFIRMATION_PRICE_EDIT_STATUSES.has(String(booking.status)),
+    hasPendingPayments,
+    itemQuantity: activeInvoice?.itemQuantity ?? booking.itemQuantity ?? null,
+    pricePerItem: activeInvoice?.pricePerItem ?? booking.pricePerItem ?? null,
+    calculatedTotal: activeInvoice?.calculatedTotal ?? booking.calculatedTotal ?? null,
+    agreedPrice: booking.agreedPrice ?? null,
+    priceAdjustmentReason:
+      activeInvoice?.priceAdjustmentReason ?? booking.priceAdjustmentReason ?? null,
+    priceConfirmedAt: booking.priceConfirmedAt ?? null,
+    isFinalPriceConfirmed,
+    hasActiveInvoice: activeInvoices.length > 0,
+    activeInvoiceId: activeInvoice?.id ?? null,
+    activeInvoiceStatus: activeInvoice?.status ?? null,
+    isPaymentSatisfied,
+  };
+}
+
+function attachBookingFinanceSummary<
+  T extends Parameters<typeof computeBookingFinanceSummary>[0],
+>(booking: T, settings?: { currencyCode?: string; depositPercentage?: Prisma.Decimal } | null) {
+  return {
+    ...booking,
+    financeSummary: computeBookingFinanceSummary(booking, settings),
   };
 }
 
@@ -310,31 +513,6 @@ export async function createCustomerBooking(input: {
     throw AppError.notFound('Active photography service not found.', 'SERVICE_NOT_FOUND');
   }
 
-  if (input.data.bookingType === BookingType.STANDARD && !input.data.packageId) {
-    throw AppError.badRequest(
-      'Standard bookings require selecting an active package.',
-      'PACKAGE_REQUIRED'
-    );
-  }
-
-  let pkgDuration: number | null = null;
-  if (input.data.packageId) {
-    const pkg = await prisma.servicePackage.findFirst({
-      where: {
-        id: input.data.packageId,
-        serviceId: input.data.serviceId,
-        isActive: true,
-      },
-    });
-    if (!pkg) {
-      throw AppError.notFound(
-        'Active package not found for the selected service.',
-        'PACKAGE_NOT_FOUND'
-      );
-    }
-    pkgDuration = pkg.durationMinutes;
-  }
-
   const requestedDateObj = parseDateOnly(input.data.requestedDate);
   const requestedStartObj = parseTimeOnly(input.data.requestedStartTime);
   const initialStatus = input.data.submitImmediately
@@ -348,7 +526,6 @@ export async function createCustomerBooking(input: {
     });
     const effectiveDuration =
       input.data.durationMinutes ??
-      pkgDuration ??
       service.durationMinutes ??
       settings?.defaultAppointmentDurationMinutes ??
       60;
@@ -364,7 +541,7 @@ export async function createCustomerBooking(input: {
         bookingNumber: generateReferenceCode('BK'),
         customerId,
         serviceId: input.data.serviceId,
-        packageId: input.data.packageId ?? null,
+        packageId: null,
         requestedDate: requestedDateObj,
         requestedStartTime: requestedStartObj,
         durationMinutes: effectiveDuration,
@@ -427,7 +604,7 @@ export async function listCustomerBookings(userId: bigint, query: ListBookingsQu
   };
 
   const skip = (query.page - 1) * query.pageSize;
-  const [items, total] = await Promise.all([
+  const [items, total, settings] = await Promise.all([
     prisma.booking.findMany({
       where,
       include: bookingInclude,
@@ -436,10 +613,11 @@ export async function listCustomerBookings(userId: bigint, query: ListBookingsQu
       take: query.pageSize,
     }),
     prisma.booking.count({ where }),
+    prisma.studioSetting.findFirst({ orderBy: { id: 'asc' } }),
   ]);
 
   return serializeData({
-    items: items.map(sanitizeBookingForCustomer),
+    items: items.map((item) => attachBookingFinanceSummary(sanitizeBookingForCustomer(item), settings)),
     pagination: {
       total,
       page: query.page,
@@ -451,10 +629,13 @@ export async function listCustomerBookings(userId: bigint, query: ListBookingsQu
 
 export async function getCustomerBookingById(userId: bigint, bookingId: bigint) {
   const customerId = await requireCustomerProfileId(userId);
-  const booking = await prisma.booking.findUnique({
-    where: { id: bookingId },
-    include: bookingInclude,
-  });
+  const [booking, settings] = await Promise.all([
+    prisma.booking.findUnique({
+      where: { id: bookingId },
+      include: bookingInclude,
+    }),
+    prisma.studioSetting.findFirst({ orderBy: { id: 'asc' } }),
+  ]);
 
   if (!booking) {
     throw AppError.notFound('Booking not found.', 'BOOKING_NOT_FOUND');
@@ -463,7 +644,7 @@ export async function getCustomerBookingById(userId: bigint, bookingId: bigint) 
     throw AppError.forbidden('You do not have access to this booking.', 'FORBIDDEN');
   }
 
-  return serializeData(sanitizeBookingForCustomer(booking));
+  return serializeData(attachBookingFinanceSummary(sanitizeBookingForCustomer(booking), settings));
 }
 
 export async function submitCustomerBooking(input: {
@@ -617,7 +798,7 @@ export async function listAdminBookings(query: ListBookingsQuery) {
   };
 
   const skip = (query.page - 1) * query.pageSize;
-  const [items, total] = await Promise.all([
+  const [items, total, settings] = await Promise.all([
     prisma.booking.findMany({
       where,
       include: bookingInclude,
@@ -626,10 +807,11 @@ export async function listAdminBookings(query: ListBookingsQuery) {
       take: query.pageSize,
     }),
     prisma.booking.count({ where }),
+    prisma.studioSetting.findFirst({ orderBy: { id: 'asc' } }),
   ]);
 
   return serializeData({
-    items: items.map((item) => enrichBookingTelegram(item)),
+    items: items.map((item) => attachBookingFinanceSummary(enrichBookingTelegram(item), settings)),
     pagination: {
       total,
       page: query.page,
@@ -640,14 +822,17 @@ export async function listAdminBookings(query: ListBookingsQuery) {
 }
 
 export async function getAdminBookingById(bookingId: bigint) {
-  const booking = await prisma.booking.findUnique({
-    where: { id: bookingId },
-    include: bookingInclude,
-  });
+  const [booking, settings] = await Promise.all([
+    prisma.booking.findUnique({
+      where: { id: bookingId },
+      include: bookingInclude,
+    }),
+    prisma.studioSetting.findFirst({ orderBy: { id: 'asc' } }),
+  ]);
   if (!booking) {
     throw AppError.notFound('Booking not found.', 'BOOKING_NOT_FOUND');
   }
-  return serializeData(enrichBookingTelegram(booking));
+  return serializeData(attachBookingFinanceSummary(enrichBookingTelegram(booking), settings));
 }
 
 export async function decideBookingByAdmin(input: {
@@ -659,7 +844,13 @@ export async function decideBookingByAdmin(input: {
   const updated = await prisma.$transaction(async (tx) => {
     const booking = await tx.booking.findUnique({
       where: { id: input.bookingId },
-      include: { customer: true },
+      include: {
+        customer: true,
+        service: true,
+        package: true,
+        statements: { where: { status: StatementStatus.ISSUED }, take: 1 },
+        quotations: { where: { status: 'ACCEPTED' }, take: 1 },
+      },
     });
     if (!booking) {
       throw AppError.notFound('Booking not found.', 'BOOKING_NOT_FOUND');
@@ -688,26 +879,8 @@ export async function decideBookingByAdmin(input: {
       },
     });
 
-    // Automatically generate an ISSUED invoice for approved STANDARD bookings
-    // (transactional & idempotent; never silently confirms the booking, and
-    // never creates a standard-price invoice for CUSTOM quotation bookings).
-    let generatedInvoiceResult:
-      | Awaited<ReturnType<typeof createInvoiceInTx>>
-      | null = null;
-    if (
-      input.data.decision === 'APPROVE' &&
-      booking.bookingType === BookingType.STANDARD
-    ) {
-      generatedInvoiceResult = await createInvoiceInTx({
-        tx,
-        actorUserId: input.adminUserId,
-        bookingId: booking.id,
-        issueImmediately: true,
-        advanceBookingStatus: false,
-        ipAddress: input.ipAddress,
-      });
-    }
-
+    // Revised PSMS workflow: approving a booking does NOT automatically issue an
+    // invoice. Admin sets post-session quantity/price and explicitly sends the invoice.
     const saved = await tx.booking.findUniqueOrThrow({
       where: { id: booking.id },
       include: bookingInclude,
@@ -723,9 +896,6 @@ export async function decideBookingByAdmin(input: {
         status: saved.status,
         rejectionReason: saved.rejectionReason,
         notes: input.data.notes ?? null,
-        ...(generatedInvoiceResult && {
-          invoiceNumber: generatedInvoiceResult.invoice.invoiceNumber,
-        }),
       },
       ipAddress: input.ipAddress,
       tx,
@@ -734,14 +904,11 @@ export async function decideBookingByAdmin(input: {
     return {
       saved,
       customerUserId: booking.customer.userId,
-      generatedInvoiceResult,
     };
   });
 
   const decisionMessages: Record<string, string> = {
-    APPROVED: updated.generatedInvoiceResult
-      ? `Great news! Your booking ${updated.saved.bookingNumber} has been approved and invoice ${updated.generatedInvoiceResult.invoice.invoiceNumber} is ready for payment.`
-      : `Great news! Your booking ${updated.saved.bookingNumber} has been approved.`,
+    APPROVED: `Great news! Your booking ${updated.saved.bookingNumber} has been approved. Final pricing and your invoice will be prepared after your session.`,
     AWAITING_QUOTATION: `Your custom booking ${updated.saved.bookingNumber} is approved for quotation preparation.`,
     CHANGES_REQUESTED: `Studio Admin requested updates for booking ${updated.saved.bookingNumber}${input.data.notes ? `: ${input.data.notes}` : '.'}`,
     REJECTED: `Your booking ${updated.saved.bookingNumber} could not be accepted${updated.saved.rejectionReason ? `: ${updated.saved.rejectionReason}` : '.'}`,
@@ -759,22 +926,10 @@ export async function decideBookingByAdmin(input: {
       relatedEntityId: updated.saved.id,
       eventKey: `BOOKING_DECISION:${updated.saved.id}:${updated.saved.status}:${updated.saved.updatedAt.getTime()}`,
     },
-    ...(updated.generatedInvoiceResult?.justIssued
-      ? [
-          {
-            userId: updated.customerUserId,
-            title: `Invoice ${updated.generatedInvoiceResult.invoice.invoiceNumber} Issued`,
-            message: `Invoice ${updated.generatedInvoiceResult.invoice.invoiceNumber} for ${updated.generatedInvoiceResult.invoice.totalAmount.toFixed(2)} ${updated.generatedInvoiceResult.invoice.currencyCode} is ready for bank transfer payment.`,
-            type: 'PAYMENT',
-            relatedEntityType: 'invoices',
-            relatedEntityId: updated.generatedInvoiceResult.invoice.id,
-            eventKey: `INVOICE_ISSUED:${updated.generatedInvoiceResult.invoice.id}`,
-          },
-        ]
-      : []),
   ]);
 
-  return serializeData(updated.saved);
+  const settings = await prisma.studioSetting.findFirst({ orderBy: { id: 'asc' } });
+  return serializeData(attachBookingFinanceSummary(enrichBookingTelegram(updated.saved), settings));
 }
 
 export async function confirmBookingByAdmin(input: {
@@ -815,12 +970,17 @@ export async function confirmBookingByAdmin(input: {
       excludeBookingId: booking.id,
     });
 
-    // Prerequisite 1: If CUSTOM booking, an ACCEPTED quotation is required
+    // Prerequisite 1: If CUSTOM booking, require an ACCEPTED quotation OR simplified payment request
+    // (when no unresolved SENT/REJECTED quotation is waiting on customer decision).
     if (booking.bookingType === BookingType.CUSTOM) {
       const hasAcceptedQuote = booking.quotations.some((q) => q.status === 'ACCEPTED');
-      if (!hasAcceptedQuote) {
+      const hasPendingOrRejectedQuote = booking.quotations.some(
+        (q) => q.status === 'SENT' || q.status === 'REJECTED'
+      );
+      const hasActiveInvoice = booking.invoices.some((inv) => inv.status !== 'VOID');
+      if (!hasAcceptedQuote && (hasPendingOrRejectedQuote || !hasActiveInvoice)) {
         throw AppError.badRequest(
-          'Custom booking cannot be confirmed until a quotation is accepted by the customer.',
+          'Custom booking cannot be confirmed until pricing is agreed or a quotation is accepted by the customer.',
           'QUOTATION_NOT_ACCEPTED'
         );
       }
@@ -1436,4 +1596,385 @@ export async function deleteAppointmentByAdmin(input: {
   });
 
   return serializeData(enrichBookingTelegram(updated));
+}
+
+export async function updateBookingAgreedPriceByAdmin(input: {
+  adminUserId: bigint;
+  bookingId: bigint;
+  data: AdminUpdateAgreedPriceInput;
+  ipAddress?: string;
+}) {
+  const result = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "bookings" WHERE id = ${input.bookingId} FOR UPDATE`;
+
+    const booking = await tx.booking.findUnique({
+      where: { id: input.bookingId },
+      include: bookingInclude,
+    });
+    if (!booking) {
+      throw AppError.notFound('Booking not found.', 'BOOKING_NOT_FOUND');
+    }
+
+    if (!PRE_CONFIRMATION_PRICE_EDIT_STATUSES.has(booking.status)) {
+      throw AppError.conflict(
+        `Agreed price can only be updated before booking confirmation (current status: ${booking.status}).`,
+        'BOOKING_ALREADY_CONFIRMED_OR_FINAL'
+      );
+    }
+
+    const settings = await tx.studioSetting.findFirst({ orderBy: { id: 'asc' } });
+    const currencyCode = settings?.currencyCode ?? 'ETB';
+    const depositPct = settings?.depositPercentage ?? new Prisma.Decimal('30.00');
+    const previousSummary = computeBookingFinanceSummary(booking, settings);
+
+    const newPrice = new Prisma.Decimal(input.data.agreedPrice.toFixed(2));
+    const activeInvoices = booking.invoices.filter((inv) => inv.status !== InvoiceStatus.VOID);
+
+    const approvedPaid = activeInvoices
+      .reduce((sum, inv) => {
+        const invApproved = inv.payments.reduce(
+          (pSum, p) => (p.status === PaymentStatus.APPROVED ? pSum.plus(p.amount) : pSum),
+          new Prisma.Decimal(0)
+        );
+        return sum.plus(invApproved);
+      }, new Prisma.Decimal(0))
+      .toDecimalPlaces(2);
+
+    if (newPrice.lt(approvedPaid)) {
+      throw AppError.conflict(
+        `Agreed price (${newPrice.toFixed(2)}) cannot be lower than already approved payments (${approvedPaid.toFixed(2)}).`,
+        'PRICE_BELOW_APPROVED_PAYMENTS'
+      );
+    }
+
+    if (activeInvoices.length > 0) {
+      const targetInvoice = activeInvoices[0];
+      await tx.$queryRaw`SELECT id FROM "invoices" WHERE id = ${targetInvoice.id} FOR UPDATE`;
+
+      const targetApprovedPaid = targetInvoice.payments
+        .reduce(
+          (pSum, p) => (p.status === PaymentStatus.APPROVED ? pSum.plus(p.amount) : pSum),
+          new Prisma.Decimal(0)
+        )
+        .toDecimalPlaces(2);
+      const nextBalanceDue = Prisma.Decimal.max(
+        new Prisma.Decimal(0),
+        newPrice.minus(targetApprovedPaid)
+      ).toDecimalPlaces(2);
+
+      let nextInvoiceStatus = targetInvoice.status;
+      if (targetInvoice.status !== InvoiceStatus.DRAFT) {
+        if (targetApprovedPaid.gt(0) && nextBalanceDue.eq(0)) {
+          nextInvoiceStatus = InvoiceStatus.PAID;
+        } else if (targetApprovedPaid.gt(0)) {
+          nextInvoiceStatus = InvoiceStatus.PARTIALLY_PAID;
+        } else {
+          nextInvoiceStatus = InvoiceStatus.ISSUED;
+        }
+      }
+
+      await tx.invoice.update({
+        where: { id: targetInvoice.id },
+        data: {
+          subtotal: newPrice,
+          discountAmount: new Prisma.Decimal(0),
+          taxAmount: new Prisma.Decimal(0),
+          totalAmount: newPrice,
+          amountPaid: targetApprovedPaid,
+          balanceDue: nextBalanceDue,
+          status: nextInvoiceStatus,
+          ...(input.data.notes && { priceAdjustmentReason: input.data.notes }),
+        },
+      });
+    }
+
+    await tx.booking.update({
+      where: { id: booking.id },
+      data: {
+        agreedPrice: newPrice,
+        priceConfirmedAt: new Date(),
+        priceConfirmedBy: input.adminUserId,
+        ...(input.data.notes && { priceAdjustmentReason: input.data.notes }),
+      },
+    });
+
+    const depositRequired = newPrice.mul(depositPct).div(100).toDecimalPlaces(2);
+    const remainingBalance = Prisma.Decimal.max(
+      new Prisma.Decimal(0),
+      newPrice.minus(approvedPaid)
+    ).toDecimalPlaces(2);
+
+    await tx.bookingStatement.updateMany({
+      where: { bookingId: booking.id, status: StatementStatus.ISSUED },
+      data: { status: StatementStatus.SUPERSEDED },
+    });
+
+    await tx.bookingStatement.create({
+      data: {
+        bookingId: booking.id,
+        statementNumber: generateReferenceCode('ST'),
+        agreedAmount: newPrice,
+        depositRequired,
+        paidAmount: approvedPaid,
+        remainingBalance,
+        currencyCode,
+        terms: booking.contract?.contractText ?? null,
+        notes: input.data.notes ?? 'Agreed booking price updated by Admin.',
+        status: StatementStatus.ISSUED,
+        issuedBy: input.adminUserId,
+      },
+    });
+
+    const refreshed = await tx.booking.findUniqueOrThrow({
+      where: { id: booking.id },
+      include: bookingInclude,
+    });
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: 'BOOKING_AGREED_PRICE_UPDATED',
+      entityType: 'bookings',
+      entityId: booking.id,
+      oldValues: {
+        agreedPrice: previousSummary.totalPrice?.toFixed(2) ?? null,
+        bookingStatus: booking.status,
+      },
+      newValues: {
+        agreedPrice: newPrice.toFixed(2),
+        approvedPaid: approvedPaid.toFixed(2),
+        remainingBalance: remainingBalance.toFixed(2),
+        notes: input.data.notes ?? null,
+      },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    return {
+      saved: attachBookingFinanceSummary(enrichBookingTelegram(refreshed), settings),
+      customerUserId: booking.customer.userId,
+      bookingNumber: booking.bookingNumber,
+      currencyCode,
+      newPrice,
+    };
+  });
+
+  await safeDispatchNotifications([
+    {
+      userId: result.customerUserId,
+      title: `Booking Price Updated (${result.bookingNumber})`,
+      message: `The agreed booking price for ${result.bookingNumber} has been set to ${result.newPrice.toFixed(2)} ${result.currencyCode}.`,
+      type: 'BILLING',
+      relatedEntityType: 'bookings',
+      relatedEntityId: result.saved.id,
+      eventKey: `BOOKING_PRICE_UPDATED:${result.saved.id}:${result.newPrice.toFixed(2)}:${Date.now()}`,
+    },
+  ]);
+
+  return serializeData(result.saved);
+}
+
+export async function setBookingFinalPriceByAdmin(input: {
+  adminUserId: bigint;
+  bookingId: bigint;
+  data: AdminSetFinalPriceInput;
+  ipAddress?: string;
+}) {
+  const result = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "bookings" WHERE id = ${input.bookingId} FOR UPDATE`;
+
+    const booking = await tx.booking.findUnique({
+      where: { id: input.bookingId },
+      include: bookingInclude,
+    });
+    if (!booking) {
+      throw AppError.notFound('Booking not found.', 'BOOKING_NOT_FOUND');
+    }
+
+    const blockedStatuses = new Set<BookingStatus>([
+      BookingStatus.DRAFT,
+      BookingStatus.PENDING_APPROVAL,
+      BookingStatus.CHANGES_REQUESTED,
+      BookingStatus.REJECTED,
+      BookingStatus.CANCELLED,
+      BookingStatus.COMPLETED,
+    ]);
+    if (blockedStatuses.has(booking.status)) {
+      throw AppError.badRequest(
+        `Final pricing can only be confirmed after the booking is approved (current status: ${booking.status}).`,
+        'INVALID_BOOKING_STATUS'
+      );
+    }
+
+    const activeInvoices = booking.invoices.filter((inv) => inv.status !== InvoiceStatus.VOID);
+    if (activeInvoices.length > 0) {
+      throw AppError.conflict(
+        'An active invoice has already been issued for this booking.',
+        'DUPLICATE_INVOICE'
+      );
+    }
+
+    const settings = await tx.studioSetting.findFirst({ orderBy: { id: 'asc' } });
+    const unitPrice = new Prisma.Decimal(input.data.pricePerItem.toFixed(2));
+    const calculatedTotal = unitPrice.mul(input.data.quantity).toDecimalPlaces(2);
+    const finalAgreedPrice =
+      input.data.finalAgreedPrice !== undefined
+        ? new Prisma.Decimal(input.data.finalAgreedPrice.toFixed(2))
+        : calculatedTotal;
+
+    const isModified = !finalAgreedPrice.eq(calculatedTotal);
+    const adjustmentReason = isModified
+      ? input.data.adjustmentReason?.trim() || null
+      : null;
+
+    await tx.booking.update({
+      where: { id: booking.id },
+      data: {
+        itemQuantity: input.data.quantity,
+        pricePerItem: unitPrice,
+        calculatedTotal,
+        agreedPrice: finalAgreedPrice,
+        priceAdjustmentReason: adjustmentReason,
+        priceConfirmedAt: new Date(),
+        priceConfirmedBy: input.adminUserId,
+      },
+    });
+
+    const refreshed = await tx.booking.findUniqueOrThrow({
+      where: { id: booking.id },
+      include: bookingInclude,
+    });
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: 'BOOKING_FINAL_PRICE_CONFIRMED',
+      entityType: 'bookings',
+      entityId: booking.id,
+      oldValues: {
+        itemQuantity: booking.itemQuantity ?? null,
+        pricePerItem: booking.pricePerItem?.toFixed(2) ?? null,
+        calculatedTotal: booking.calculatedTotal?.toFixed(2) ?? null,
+        agreedPrice: booking.agreedPrice?.toFixed(2) ?? null,
+      },
+      newValues: {
+        itemQuantity: input.data.quantity,
+        pricePerItem: unitPrice.toFixed(2),
+        calculatedTotal: calculatedTotal.toFixed(2),
+        agreedPrice: finalAgreedPrice.toFixed(2),
+        adjustmentReason,
+      },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    return attachBookingFinanceSummary(enrichBookingTelegram(refreshed), settings);
+  });
+
+  return serializeData(result);
+}
+
+export async function getAuthorizedBookingSummaryPdf(input: {
+  userId: bigint;
+  role: UserRole;
+  bookingId: bigint;
+}) {
+  const [booking, settings] = await Promise.all([
+    prisma.booking.findUnique({
+      where: { id: input.bookingId },
+      include: bookingInclude,
+    }),
+    prisma.studioSetting.findFirst({ orderBy: { id: 'asc' } }),
+  ]);
+
+  if (!booking) {
+    throw AppError.notFound('Booking not found.', 'BOOKING_NOT_FOUND');
+  }
+
+  if (input.role === UserRole.CUSTOMER) {
+    const customerId = await requireCustomerProfileId(input.userId);
+    if (booking.customerId !== customerId) {
+      throw AppError.forbidden('You do not have access to this booking summary.', 'FORBIDDEN');
+    }
+  } else if (input.role !== UserRole.ADMIN) {
+    throw AppError.forbidden('You do not have permission to access this booking summary.', 'FORBIDDEN');
+  }
+
+  const finance = computeBookingFinanceSummary(booking, settings);
+  const allPayments = booking.invoices.flatMap((inv) =>
+    inv.payments.map((p) => ({
+      invoiceNumber: inv.invoiceNumber,
+      amount: p.amount.toFixed(2),
+      currencyCode: p.currencyCode,
+      bankName: p.bankName,
+      transactionReference: p.transactionReference,
+      transferDate: p.transferDate.toISOString().slice(0, 10),
+      status: p.status,
+    }))
+  );
+
+  const visibleTerms =
+    booking.contract && (input.role === UserRole.ADMIN || booking.contract.status !== 'DRAFT')
+      ? `${booking.contract.contractText}${
+          booking.contract.acceptedByCustomerAt
+            ? `\n\n[Customer Confirmed Agreement: ${booking.contract.acceptedByCustomerAt.toISOString()}]`
+            : `\n\n[Terms Status: ${booking.contract.status}]`
+        }`
+      : null;
+
+  const paymentHistoryNotes =
+    allPayments.length > 0
+      ? [
+          `Payment Status: ${finance.paymentStatus}`,
+          'Payment History:',
+          ...allPayments.map(
+            (p) =>
+              `- ${p.transferDate} | ${p.currencyCode} ${p.amount} | ${p.bankName} (Ref: ${p.transactionReference}) | Status: ${p.status}`
+          ),
+        ].join('\n')
+      : `Payment Status: ${finance.paymentStatus}\nNo bank-transfer payment submissions recorded yet.`;
+
+  const buffer = buildBookingDocumentPdfBuffer({
+    documentType: 'BOOKING SUMMARY',
+    documentNumber: booking.bookingNumber,
+    documentDateIso: new Date().toISOString(),
+    documentStatus: `${booking.status} (${finance.paymentStatus})`,
+    studio: {
+      name: settings?.studioName ?? 'Deva Photography Studio',
+      phone: settings?.studioPhone ?? null,
+      email: settings?.studioEmail ?? null,
+      address: settings?.studioAddress ?? null,
+    },
+    customer: {
+      fullName: booking.customer.user.fullName,
+      phone: booking.customer.user.phone,
+      telegramUsername: booking.customer.telegramUsername,
+    },
+    booking: {
+      bookingNumber: booking.bookingNumber,
+      serviceName: booking.service.name,
+      packageName: null,
+      appointmentDate: booking.requestedDate.toISOString().slice(0, 10),
+      appointmentTime: booking.requestedStartTime
+        ? booking.requestedStartTime.toISOString().slice(11, 16)
+        : null,
+      location: booking.location,
+    },
+    financials: {
+      currencyCode: finance.currencyCode,
+      agreedAmount: finance.totalPrice ? finance.totalPrice.toFixed(2) : '0.00',
+      depositRequired: finance.depositRequired ? finance.depositRequired.toFixed(2) : '0.00',
+      paidAmount: finance.totalPaid.toFixed(2),
+      remainingBalance: finance.remainingBalance ? finance.remainingBalance.toFixed(2) : '0.00',
+      itemQuantity: finance.itemQuantity,
+      pricePerItem: finance.pricePerItem ? finance.pricePerItem.toFixed(2) : null,
+      calculatedTotal: finance.calculatedTotal ? finance.calculatedTotal.toFixed(2) : null,
+      priceAdjustmentReason: finance.priceAdjustmentReason,
+    },
+    terms: visibleTerms,
+    notes: paymentHistoryNotes,
+  });
+
+  return {
+    filename: `Booking-Summary-${booking.bookingNumber}.pdf`,
+    buffer,
+  };
 }

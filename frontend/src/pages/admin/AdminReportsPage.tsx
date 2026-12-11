@@ -1108,7 +1108,7 @@ export default function AdminReportsPage() {
               </div>
             )}
 
-            {/* SERVICE & PACKAGE POPULARITY TAB */}
+            {/* SERVICE POPULARITY TAB */}
             {tab === 'services' && servicesReport && (
               <div className="space-y-6">
                 <section className="grid gap-4 sm:grid-cols-3">

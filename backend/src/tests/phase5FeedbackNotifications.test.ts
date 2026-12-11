@@ -386,7 +386,6 @@ describe('Phase 5 — Customer Feedback & Notifications Center', () => {
       .set('Authorization', `Bearer ${custAToken}`)
       .send({
         serviceId: createdServiceId!.toString(),
-        packageId: createdPackageId!.toString(),
         requestedDate: '2027-04-10',
         bookingType: 'STANDARD',
         submitImmediately: true,

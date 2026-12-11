@@ -36,32 +36,5 @@ export const updateServiceSchema = z
     message: 'At least one field must be provided.',
   });
 
-export const createPackageSchema = z
-  .object({
-    name: z.string().trim().min(2, 'Package name is required.').max(150),
-    description: z.string().trim().max(4000).nullable().optional(),
-    price: optionalMoneySchema,
-    includedPhotos: z.number().int().min(0, 'Included photos cannot be negative.').nullable().optional(),
-    durationMinutes: z.number().int().positive('Duration must be greater than 0.').nullable().optional(),
-    isActive: z.boolean().optional(),
-  })
-  .strict();
-
-export const updatePackageSchema = z
-  .object({
-    name: z.string().trim().min(2).max(150).optional(),
-    description: z.string().trim().max(4000).nullable().optional(),
-    price: optionalMoneySchema.optional(),
-    includedPhotos: z.number().int().min(0, 'Included photos cannot be negative.').nullable().optional(),
-    durationMinutes: z.number().int().positive('Duration must be greater than 0.').nullable().optional(),
-    isActive: z.boolean().optional(),
-  })
-  .strict()
-  .refine((data) => Object.keys(data).length > 0, {
-    message: 'At least one field must be provided.',
-  });
-
 export type CreateServiceInput = z.infer<typeof createServiceSchema>;
 export type UpdateServiceInput = z.infer<typeof updateServiceSchema>;
-export type CreatePackageInput = z.infer<typeof createPackageSchema>;
-export type UpdatePackageInput = z.infer<typeof updatePackageSchema>;

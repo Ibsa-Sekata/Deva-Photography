@@ -11,7 +11,6 @@ const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
 export const createBookingSchema = z
   .object({
     serviceId: positiveId,
-    packageId: positiveId.nullable().optional(),
     requestedDate: z
       .string()
       .trim()
@@ -141,6 +140,40 @@ export const customerCancelBookingSchema = z
   })
   .strict();
 
+export const adminUpdateAgreedPriceSchema = z
+  .object({
+    agreedPrice: z.number().finite().min(0, 'Agreed price cannot be negative.').max(9999999999.99),
+    notes: z.string().trim().max(2000).optional(),
+  })
+  .strict();
+
+export const adminSetFinalPriceSchema = z
+  .object({
+    quantity: z
+      .number()
+      .int('Quantity must be a whole number.')
+      .min(1, 'Quantity must be at least 1.')
+      .max(100000, 'Quantity cannot exceed 100,000.'),
+    pricePerItem: z
+      .number()
+      .finite('Price per item must be a valid number.')
+      .min(0, 'Price per item cannot be negative.')
+      .max(9999999999.99),
+    finalAgreedPrice: z
+      .number()
+      .finite('Final agreed price must be a valid number.')
+      .min(0, 'Final agreed price cannot be negative.')
+      .max(9999999999.99)
+      .optional(),
+    adjustmentReason: z.string().trim().max(2000).nullable().optional(),
+    confirm: z.literal(true, {
+      errorMap: () => ({
+        message: 'Explicit confirmation is required before saving the final price.',
+      }),
+    }),
+  })
+  .strict();
+
 export type CreateBookingInput = z.infer<typeof createBookingSchema>;
 export type ListBookingsQuery = z.infer<typeof listBookingsQuerySchema>;
 export type AdminBookingDecisionInput = z.infer<typeof adminBookingDecisionSchema>;
@@ -150,3 +183,5 @@ export type AdminRescheduleBookingInput = z.infer<typeof adminRescheduleBookingS
 export type AdminBookingNotesInput = z.infer<typeof adminBookingNotesSchema>;
 export type AdminConfirmBookingInput = z.infer<typeof adminConfirmBookingSchema>;
 export type AdminUpdateBookingStatusInput = z.infer<typeof adminUpdateBookingStatusSchema>;
+export type AdminUpdateAgreedPriceInput = z.infer<typeof adminUpdateAgreedPriceSchema>;
+export type AdminSetFinalPriceInput = z.infer<typeof adminSetFinalPriceSchema>;

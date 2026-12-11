@@ -196,7 +196,7 @@ export async function fetchMyStatements(params?: {
 }
 
 export async function downloadDocumentPdf(
-  kind: 'statement' | 'quotation' | 'invoice',
+  kind: 'statement' | 'quotation' | 'invoice' | 'booking_summary',
   id: string,
   filenameHint?: string
 ): Promise<void> {
@@ -204,6 +204,7 @@ export async function downloadDocumentPdf(
     statement: `/statements/${id}/pdf`,
     quotation: `/quotations/${id}/pdf`,
     invoice: `/invoices/${id}/pdf`,
+    booking_summary: `/bookings/${id}/summary/pdf`,
   } as const;
   const blob = await fetchProtectedBlob(pathMap[kind]);
   const url = URL.createObjectURL(blob);

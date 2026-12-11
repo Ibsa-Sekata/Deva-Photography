@@ -168,7 +168,7 @@ export function buildSummaryPdfBuffer(input: {
 }
 
 export interface BookingDocumentPdfInput {
-  documentType: 'BOOKING STATEMENT' | 'QUOTATION' | 'INVOICE';
+  documentType: 'BOOKING STATEMENT' | 'QUOTATION' | 'INVOICE' | 'BOOKING SUMMARY';
   documentNumber: string;
   documentDateIso: string;
   documentStatus: string;
@@ -200,6 +200,10 @@ export interface BookingDocumentPdfInput {
     subtotal?: string;
     discountAmount?: string;
     taxAmount?: string;
+    itemQuantity?: number | null;
+    pricePerItem?: string | null;
+    calculatedTotal?: string | null;
+    priceAdjustmentReason?: string | null;
   };
   lineItems?: Array<{
     description: string;
@@ -271,6 +275,20 @@ export function buildBookingDocumentPdfBuffer(input: BookingDocumentPdfInput): B
   sections.push({
     heading: 'Financial Summary',
     lines: [
+      ...(input.financials.itemQuantity !== undefined &&
+      input.financials.itemQuantity !== null &&
+      input.financials.pricePerItem
+        ? [
+            `Item Quantity: ${input.financials.itemQuantity}`,
+            `Price Per Item: ${input.financials.currencyCode} ${input.financials.pricePerItem}`,
+          ]
+        : []),
+      ...(input.financials.calculatedTotal
+        ? [`Calculated Total: ${input.financials.currencyCode} ${input.financials.calculatedTotal}`]
+        : []),
+      ...(input.financials.priceAdjustmentReason
+        ? [`Adjustment Reason: ${input.financials.priceAdjustmentReason}`]
+        : []),
       ...(input.financials.subtotal !== undefined
         ? [`Subtotal: ${input.financials.currencyCode} ${input.financials.subtotal}`]
         : []),

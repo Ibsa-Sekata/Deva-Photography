@@ -409,6 +409,7 @@ export async function respondToQuotation(input: {
         bookingId: quotation.bookingId,
         issueImmediately: true,
         advanceBookingStatus: false,
+        allowIdempotentReturn: true,
         ipAddress: input.ipAddress,
       });
     }
@@ -726,6 +727,7 @@ export async function respondToContract(input: {
         bookingId: contract.bookingId,
         issueImmediately: true,
         advanceBookingStatus: true,
+        allowIdempotentReturn: true,
         ipAddress: input.ipAddress,
       });
     }

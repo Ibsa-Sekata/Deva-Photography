@@ -74,10 +74,17 @@ function describeBookingInvoiceReadiness(booking: BookingSummary): {
     return {
       title: `Awaiting booking approval (${booking.bookingNumber})`,
       message:
-        booking.bookingType === 'CUSTOM'
-          ? 'Once an administrator approves your booking request, a custom quotation will be prepared for your review.'
-          : 'Once an administrator approves your booking request, your invoice will appear here automatically.',
-      actionLabel: booking.bookingType === 'CUSTOM' ? 'View Quotations & Bookings' : 'View My Bookings',
+        'Once an administrator approves your request and completes the photography session, your final invoice will be sent here.',
+      actionLabel: 'View My Bookings',
+    };
+  }
+
+  if (booking.status === 'APPROVED' || booking.status === 'IN_PROGRESS') {
+    return {
+      title: `Post-session pricing pending (${booking.bookingNumber})`,
+      message:
+        'Your booking is approved. After your photography session, our studio administrator will set the item quantity and final agreed price and send your invoice here.',
+      actionLabel: 'View My Bookings',
     };
   }
 
@@ -144,11 +151,11 @@ function describeBookingInvoiceReadiness(booking: BookingSummary): {
     };
   }
 
-  if (booking.status === 'APPROVED' || booking.status === 'AWAITING_PAYMENT') {
+  if (booking.status === 'AWAITING_PAYMENT') {
     return {
       title: `Invoice pending for ${booking.bookingNumber}`,
       message:
-        'Your booking has been approved, but no issued invoice was found yet. Please click Refresh below or contact our studio administrator so your invoice can be issued before payment.',
+        'Your booking pricing is ready, but no issued invoice was found yet. Please click Refresh below or contact our studio administrator.',
       actionLabel: 'View My Bookings',
       isWarning: true,
       showRefresh: true,
@@ -393,11 +400,7 @@ export default function CustomerInvoicesPage() {
                     </span>
                     <span>
                       {latestBooking.service?.name ?? 'Photography Service'}
-                      {latestBooking.package
-                        ? ` · ${latestBooking.package.name}`
-                        : latestBooking.bookingType === 'CUSTOM'
-                          ? ' · Custom Request'
-                          : ' · Standard Package'}
+                      {latestBooking.bookingType === 'CUSTOM' ? ' · Custom Request' : ''}
                     </span>
                     <span>
                       Date: {new Date(latestBooking.requestedDate).toLocaleDateString()}
@@ -471,7 +474,7 @@ export default function CustomerInvoicesPage() {
             <EmptyState
               icon={FileText}
               title="No invoices issued yet"
-              description="Browse our photography services and submit a booking request. Your invoice will appear here automatically once approved."
+              description="Browse our photography services and submit a booking request. After your session, Admin will send your final invoice here."
               action={
                 <Link to="/customer/services" className="studio-btn-gold text-xs">
                   Browse Services
@@ -483,11 +486,8 @@ export default function CustomerInvoicesPage() {
           <div className="space-y-5">
             {invoices.map((inv) => {
               const serviceLabel = inv.booking?.service?.name ?? 'Photography Service';
-              const packageLabel = inv.booking?.package?.name
-                ? ` · ${inv.booking.package.name}`
-                : inv.booking?.bookingType === 'CUSTOM'
-                  ? ' · Custom Quotation'
-                  : '';
+              const typeLabel =
+                inv.booking?.bookingType === 'CUSTOM' ? ' · Custom Request' : '';
               const depositText = inv.requiredDepositAmount
                 ? `${inv.currencyCode} ${inv.requiredDepositAmount}${inv.depositPercentage ? ` (${inv.depositPercentage}%)` : ''}`
                 : null;
@@ -508,13 +508,39 @@ export default function CustomerInvoicesPage() {
                           {inv.booking?.bookingNumber ?? inv.bookingId}
                         </span>{' '}
                         · {serviceLabel}
-                        {packageLabel}
+                        {typeLabel}
                       </p>
+                      {(inv.itemQuantity != null || inv.pricePerItem != null) && (
+                        <p className="mt-1 text-xs text-slate-600">
+                          Quantity:{' '}
+                          <span className="font-semibold text-studio-navy">
+                            {inv.itemQuantity ?? '—'}
+                          </span>
+                          {' · '}
+                          Price per item:{' '}
+                          <span className="font-semibold text-studio-navy">
+                            {inv.pricePerItem ? `${inv.currencyCode} ${inv.pricePerItem}` : '—'}
+                          </span>
+                          {inv.calculatedTotal && (
+                            <>
+                              {' · '}Calculated:{' '}
+                              <span className="font-medium text-slate-700">
+                                {inv.currencyCode} {inv.calculatedTotal}
+                              </span>
+                            </>
+                          )}
+                          {inv.priceAdjustmentReason && (
+                            <span className="ml-1.5 text-amber-800">
+                              ({inv.priceAdjustmentReason})
+                            </span>
+                          )}
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-5 text-sm">
                       <div>
-                        <p className="text-xs text-slate-500">Invoice Total</p>
+                        <p className="text-xs text-slate-500">Final Agreed Total</p>
                         <p className="font-bold text-studio-navy">
                           {inv.currencyCode} {inv.totalAmount}
                         </p>
@@ -526,13 +552,13 @@ export default function CustomerInvoicesPage() {
                         </div>
                       )}
                       <div>
-                        <p className="text-xs text-slate-500">Verified Paid</p>
+                        <p className="text-xs text-slate-500">Amount Paid</p>
                         <p className="font-bold text-emerald-700">
                           {inv.currencyCode} {inv.amountPaid}
                         </p>
                       </div>
                       <div>
-                        <p className="text-xs text-slate-500">Balance Due</p>
+                        <p className="text-xs text-slate-500">Remaining Balance</p>
                         <p className="font-bold text-brand-700">
                           {inv.currencyCode} {inv.balanceDue}
                         </p>

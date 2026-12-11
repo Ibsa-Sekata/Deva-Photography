@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link } from 'react-router-dom';
-import { Camera, Clock, Edit3, Loader2, Package, Plus, Power, Trash2 } from 'lucide-react';
+import { Camera, Clock, Edit3, Loader2, Plus, Power, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import DeleteConfirmationModal from '../../components/common/DeleteConfirmationModal';
 import EmptyState from '../../components/common/EmptyState';
@@ -161,16 +160,10 @@ export default function AdminServicesPage() {
           title="Photography Services"
           subtitle="Create, edit, and activate studio photography service categories."
           actions={
-            <>
-              <Link to="/admin/packages" className="studio-btn-outline">
-                <Package className="h-4 w-4" />
-                Manage Packages
-              </Link>
-              <button type="button" onClick={openCreate} className="studio-btn-gold">
-                <Plus className="h-4 w-4" />
-                Add Service
-              </button>
-            </>
+            <button type="button" onClick={openCreate} className="studio-btn-gold">
+              <Plus className="h-4 w-4" />
+              Add Service
+            </button>
           }
         />
 
@@ -254,9 +247,6 @@ export default function AdminServicesPage() {
                         {svc.durationMinutes} min
                       </span>
                     )}
-                    <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
-                      {svc.packages.length} packages
-                    </span>
                   </div>
                 </div>
 
@@ -369,13 +359,12 @@ export default function AdminServicesPage() {
         loading={deleting}
         detailsLoading={summaryLoading}
         title="Permanently Delete Photography Service?"
-        message="This will permanently delete this service, all packages under it, and any bookings (with their statements, invoices, payments, and receipts) that depend exclusively on this service. Customer accounts and bookings for other services are preserved."
+        message="This will permanently delete this service and any bookings (with their statements, invoices, payments, and receipts) that depend exclusively on this service. Customer accounts and bookings for other services are preserved."
         recordType="Photography Service"
         recordName={deleteTarget?.name ?? ''}
         details={
           deleteSummary
             ? [
-                { label: 'Packages', value: deleteSummary.counts.packages },
                 { label: 'Dependent Bookings', value: deleteSummary.counts.bookings },
                 { label: 'Linked Invoices', value: deleteSummary.counts.invoices },
                 { label: 'Linked Payments', value: deleteSummary.counts.payments },
@@ -385,7 +374,7 @@ export default function AdminServicesPage() {
         requireTypedDelete
         confirmLabel="Permanently Delete"
         consequences={[
-          'Deletes this service, its packages, and dependent booking subtrees under this service.',
+          'Deletes this service and dependent booking subtrees under this service.',
           'Preserves all customer user accounts and bookings belonging to other studio services.',
         ]}
       />

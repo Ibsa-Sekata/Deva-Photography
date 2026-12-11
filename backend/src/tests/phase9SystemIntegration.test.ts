@@ -247,7 +247,6 @@ describe('Phase 9 — Full System Lifecycle, File Upload Hardening & Security He
       .set('Authorization', `Bearer ${custAToken}`)
       .send({
         serviceId: createdServiceId!.toString(),
-        packageId: createdPackageId!.toString(),
         requestedDate: '2027-06-15',
         bookingType: 'STANDARD',
         submitImmediately: true,

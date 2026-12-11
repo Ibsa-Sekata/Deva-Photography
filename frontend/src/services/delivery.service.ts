@@ -83,3 +83,14 @@ export async function reportMyDeliveryIssue(
 export async function deleteAdminDelivery(id: string): Promise<void> {
   await api.delete(`/admin/deliveries/${id}`);
 }
+
+export async function markBookingDeliveredByAdmin(
+  bookingId: string,
+  payload?: { channel?: DeliveryChannel; deliveryNotes?: string | null }
+): Promise<ExternalDelivery> {
+  const res = await api.post<ApiResponse<{ delivery: ExternalDelivery }>>(
+    `/admin/bookings/${bookingId}/mark-delivered`,
+    payload ?? { channel: 'TELEGRAM' }
+  );
+  return res.data.data!.delivery;
+}

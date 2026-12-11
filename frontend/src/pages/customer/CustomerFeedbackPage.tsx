@@ -181,7 +181,6 @@ export default function CustomerFeedbackPage() {
                         <p className="font-bold text-studio-navy">{booking.bookingNumber}</p>
                         <p className="text-sm font-medium text-slate-700">
                           {booking.service.name}
-                          {booking.package ? ` · ${booking.package.name}` : ''}
                         </p>
                       </div>
                       <StatusBadge status={booking.status} />

@@ -411,6 +411,10 @@ export async function getAuthorizedInvoicePdf(input: {
       depositRequired: depositRequired.toFixed(2),
       paidAmount: invoice.amountPaid.toFixed(2),
       remainingBalance: invoice.balanceDue.toFixed(2),
+      itemQuantity: invoice.itemQuantity ?? null,
+      pricePerItem: invoice.pricePerItem?.toFixed(2) ?? null,
+      calculatedTotal: invoice.calculatedTotal?.toFixed(2) ?? null,
+      priceAdjustmentReason: invoice.priceAdjustmentReason ?? null,
     },
     notes: invoice.dueDate ? `Due Date: ${invoice.dueDate.toISOString().slice(0, 10)}` : null,
   });

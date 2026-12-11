@@ -2,6 +2,8 @@ import {
   BookingStatus,
   DeliveryChannel,
   ExternalDeliveryStatus,
+  InvoiceStatus,
+  PaymentStatus,
   Prisma,
 } from '@prisma/client';
 import { prisma } from '../config/prisma';
@@ -11,6 +13,7 @@ import { serializeData } from '../utils/serializer';
 import {
   CustomerDeliveryActionInput,
   ListDeliveriesQuery,
+  MarkBookingDeliveredInput,
   UpsertExternalDeliveryInput,
 } from '../validators/statementDelivery.validator';
 import { recordAuditLog } from './audit.service';
@@ -146,13 +149,16 @@ export async function upsertExternalDeliveryByAdmin(input: {
     }
 
     const now = new Date();
+    const isSentOrDelivered =
+      input.data.status === ExternalDeliveryStatus.SENT ||
+      input.data.status === ExternalDeliveryStatus.DELIVERED ||
+      input.data.status === ExternalDeliveryStatus.CUSTOMER_CONFIRMED;
     const resolvedDeliveredAt =
       input.data.deliveredAt !== undefined
         ? input.data.deliveredAt
           ? new Date(input.data.deliveredAt)
           : null
-        : input.data.status === ExternalDeliveryStatus.SENT ||
-            input.data.status === ExternalDeliveryStatus.CUSTOMER_CONFIRMED
+        : isSentOrDelivered
           ? booking.externalDelivery?.deliveredAt ?? now
           : booking.externalDelivery?.deliveredAt ?? null;
 
@@ -191,7 +197,8 @@ export async function upsertExternalDeliveryByAdmin(input: {
     });
 
     if (
-      input.data.status === ExternalDeliveryStatus.CUSTOMER_CONFIRMED &&
+      (input.data.status === ExternalDeliveryStatus.CUSTOMER_CONFIRMED ||
+        input.data.status === ExternalDeliveryStatus.DELIVERED) &&
       booking.status === BookingStatus.CONFIRMED
     ) {
       await tx.booking.update({
@@ -232,6 +239,10 @@ export async function upsertExternalDeliveryByAdmin(input: {
   const channelLabel = result.delivery.channel;
   const statusMessages: Partial<Record<ExternalDeliveryStatus, string>> = {
     READY: `Your photographs for booking ${result.bookingNumber} are ready for external delivery via ${channelLabel}.`,
+    DELIVERED:
+      result.delivery.channel === DeliveryChannel.TELEGRAM
+        ? 'Your photographs have been delivered! The Deva Photography Studio team has sent your photographs through Telegram. Thank you for choosing us.'
+        : `Your photographs have been delivered via ${channelLabel}! Thank you for choosing Deva Photography Studio.`,
     SENT: `Your completed photographs for booking ${result.bookingNumber} were sent via ${channelLabel}. Please confirm receipt in My Delivery Status.`,
     RETRYING: `We are retrying photograph delivery for booking ${result.bookingNumber} via ${channelLabel}.`,
     FAILED: `Photograph delivery for booking ${result.bookingNumber} encountered an issue. Please contact the studio or check your Telegram handle.`,
@@ -285,11 +296,12 @@ export async function confirmCustomerDelivery(input: {
       throw AppError.forbidden('You do not have access to this delivery record.', 'FORBIDDEN');
     }
     if (
+      existing.status !== ExternalDeliveryStatus.DELIVERED &&
       existing.status !== ExternalDeliveryStatus.SENT &&
       existing.status !== ExternalDeliveryStatus.READY
     ) {
       throw AppError.badRequest(
-        'Delivery can only be confirmed when photographs are marked READY or SENT.',
+        'Delivery can only be confirmed when photographs are marked READY, SENT, or DELIVERED.',
         'INVALID_DELIVERY_STATUS'
       );
     }
@@ -437,4 +449,156 @@ export async function deleteExternalDeliveryByAdmin(input: {
   });
 
   return serializeData(deleted);
+}
+
+export async function markBookingDeliveredByAdmin(input: {
+  adminUserId: bigint;
+  bookingId: bigint;
+  data: MarkBookingDeliveredInput;
+  ipAddress?: string;
+}) {
+  const result = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "bookings" WHERE id = ${input.bookingId} FOR UPDATE`;
+
+    const booking = await tx.booking.findUnique({
+      where: { id: input.bookingId },
+      include: {
+        customer: { include: { user: true } },
+        externalDelivery: true,
+        invoices: {
+          where: { status: { not: InvoiceStatus.VOID } },
+          include: { payments: true },
+        },
+      },
+    });
+    if (!booking) {
+      throw AppError.notFound('Booking not found.', 'BOOKING_NOT_FOUND');
+    }
+
+    if (
+      booking.status === BookingStatus.REJECTED ||
+      booking.status === BookingStatus.CANCELLED
+    ) {
+      throw AppError.badRequest(
+        'Cannot mark photograph delivery for a cancelled or rejected booking.',
+        'INVALID_BOOKING_STATE'
+      );
+    }
+
+    if (booking.invoices.length === 0) {
+      throw AppError.badRequest(
+        'An issued invoice with satisfied payment is required before marking photographs as delivered.',
+        'PAYMENT_NOT_SATISFIED'
+      );
+    }
+
+    const totalInvoiced = booking.invoices
+      .reduce((sum, inv) => sum.plus(inv.totalAmount), new Prisma.Decimal(0))
+      .toDecimalPlaces(2);
+    const totalApprovedPaid = booking.invoices
+      .reduce((sum, inv) => {
+        const invPaid = inv.payments.reduce(
+          (pSum, p) => (p.status === PaymentStatus.APPROVED ? pSum.plus(p.amount) : pSum),
+          new Prisma.Decimal(0)
+        );
+        return sum.plus(invPaid);
+      }, new Prisma.Decimal(0))
+      .toDecimalPlaces(2);
+
+    const remainingDue = Prisma.Decimal.max(
+      new Prisma.Decimal(0),
+      totalInvoiced.minus(totalApprovedPaid)
+    );
+
+    const settings = await tx.studioSetting.findFirst({ orderBy: { id: 'asc' } });
+    const depositPct = settings?.depositPercentage ?? new Prisma.Decimal('30.00');
+    const depositRequired = totalInvoiced.mul(depositPct).div(100).toDecimalPlaces(2);
+    const depositConfirmed =
+      booking.status === BookingStatus.CONFIRMED &&
+      (depositPct.lte(0) || totalApprovedPaid.gte(depositRequired));
+
+    if (remainingDue.gt(0) && !depositConfirmed) {
+      throw AppError.badRequest(
+        `Customer payment requirements must be satisfied before delivery (remaining balance: ${remainingDue.toFixed(2)}).`,
+        'PAYMENT_NOT_SATISFIED'
+      );
+    }
+
+    const now = new Date();
+    const delivery = await tx.externalDelivery.upsert({
+      where: { bookingId: booking.id },
+      create: {
+        bookingId: booking.id,
+        customerId: booking.customerId,
+        channel: input.data.channel ?? DeliveryChannel.TELEGRAM,
+        status: ExternalDeliveryStatus.DELIVERED,
+        deliveredAt: now,
+        deliveryNotes: input.data.deliveryNotes ?? null,
+        failureReason: null,
+        recordedBy: input.adminUserId,
+      },
+      update: {
+        channel: input.data.channel ?? DeliveryChannel.TELEGRAM,
+        status: ExternalDeliveryStatus.DELIVERED,
+        deliveredAt: now,
+        ...(input.data.deliveryNotes !== undefined && {
+          deliveryNotes: input.data.deliveryNotes,
+        }),
+        failureReason: null,
+        recordedBy: input.adminUserId,
+      },
+      include: deliveryInclude,
+    });
+
+    if (booking.status !== BookingStatus.COMPLETED) {
+      await tx.booking.update({
+        where: { id: booking.id },
+        data: { status: BookingStatus.COMPLETED },
+      });
+    }
+
+    await recordAuditLog({
+      userId: input.adminUserId,
+      action: 'BOOKING_MARKED_DELIVERED',
+      entityType: 'external_deliveries',
+      entityId: delivery.id,
+      oldValues: booking.externalDelivery
+        ? {
+            status: booking.externalDelivery.status,
+            deliveredAt: booking.externalDelivery.deliveredAt?.toISOString() ?? null,
+          }
+        : undefined,
+      newValues: {
+        bookingId: booking.id,
+        bookingNumber: booking.bookingNumber,
+        channel: delivery.channel,
+        status: delivery.status,
+        deliveredAt: now.toISOString(),
+        recordedByAdminId: input.adminUserId,
+      },
+      ipAddress: input.ipAddress,
+      tx,
+    });
+
+    return {
+      delivery,
+      customerUserId: booking.customer.userId,
+      bookingNumber: booking.bookingNumber,
+    };
+  });
+
+  await safeDispatchNotifications([
+    {
+      userId: result.customerUserId,
+      title: `Photographs Delivered (${result.bookingNumber})`,
+      message:
+        'Your photographs have been delivered! The Deva Photography Studio team has sent your photographs through Telegram. Thank you for choosing us.',
+      type: 'DELIVERY',
+      relatedEntityType: 'external_deliveries',
+      relatedEntityId: result.delivery.id,
+      eventKey: `EXT_DELIVERY_DELIVERED:${result.delivery.id}:${result.delivery.deliveredAt?.getTime() ?? Date.now()}`,
+    },
+  ]);
+
+  return serializeData(enrichDelivery(result.delivery));
 }

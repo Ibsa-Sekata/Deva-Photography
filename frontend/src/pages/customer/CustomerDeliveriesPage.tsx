@@ -132,7 +132,7 @@ export default function CustomerDeliveriesPage() {
                   </div>
 
                   <div className="flex flex-wrap gap-2">
-                    {d.status === 'SENT' && (
+                    {(d.status === 'DELIVERED' || d.status === 'SENT') && (
                       <>
                         <button
                           type="button"

@@ -95,6 +95,7 @@ export interface CreateInvoiceInTxInput {
   dueDate?: string | null;
   issueImmediately?: boolean;
   advanceBookingStatus?: boolean;
+  allowIdempotentReturn?: boolean;
   ipAddress?: string;
 }
 
@@ -121,6 +122,11 @@ export async function createInvoiceInTx(input: CreateInvoiceInTxInput) {
         orderBy: { versionNumber: 'desc' },
         take: 1,
       },
+      statements: {
+        where: { status: 'ISSUED' },
+        orderBy: { issuedAt: 'desc' },
+        take: 1,
+      },
       invoices: {
         where: { status: { not: InvoiceStatus.VOID } },
         orderBy: { createdAt: 'desc' },
@@ -140,6 +146,13 @@ export async function createInvoiceInTx(input: CreateInvoiceInTxInput) {
   // Guard against duplicate active invoices for the same booking
   const existingActive = booking.invoices[0];
   if (existingActive) {
+    if (!input.allowIdempotentReturn && existingActive.status !== InvoiceStatus.DRAFT) {
+      throw AppError.conflict(
+        `An active invoice (${existingActive.invoiceNumber}) already exists for this booking.`,
+        'DUPLICATE_INVOICE'
+      );
+    }
+
     let resolvedInvoice = existingActive;
     let promotedToIssued = false;
 
@@ -156,6 +169,7 @@ export async function createInvoiceInTx(input: CreateInvoiceInTxInput) {
       issueImmediately &&
       advanceBookingStatus &&
       (booking.status === BookingStatus.APPROVED ||
+        booking.status === BookingStatus.IN_PROGRESS ||
         booking.status === BookingStatus.QUOTATION_ACCEPTED ||
         booking.status === BookingStatus.AWAITING_CONTRACT)
     ) {
@@ -179,24 +193,19 @@ export async function createInvoiceInTx(input: CreateInvoiceInTxInput) {
 
   if (input.subtotal !== undefined) {
     subtotal = new Prisma.Decimal(input.subtotal.toFixed(2));
+  } else if (booking.agreedPrice !== null) {
+    subtotal = booking.agreedPrice;
   } else if (booking.quotations.length > 0) {
     const acceptedQuote = booking.quotations[0];
     subtotal = acceptedQuote.subtotal;
     discountAmount = acceptedQuote.discountAmount;
     taxAmount = acceptedQuote.taxAmount;
-  } else if (booking.bookingType === BookingType.CUSTOM) {
-    throw AppError.badRequest(
-      'Custom bookings require an accepted quotation before generating an invoice.',
-      'QUOTATION_REQUIRED'
-    );
-  } else if (booking.package) {
-    subtotal = booking.package.price;
-  } else if (booking.service.basePrice !== null) {
-    subtotal = booking.service.basePrice;
+  } else if (booking.statements.length > 0) {
+    subtotal = booking.statements[0].agreedAmount;
   } else {
     throw AppError.badRequest(
-      'Invoice subtotal is required when no package, base service price, or accepted quotation is present.',
-      'INVOICE_SUBTOTAL_REQUIRED'
+      'Please set and confirm the final booking price before creating and sending an invoice.',
+      'FINAL_PRICE_REQUIRED'
     );
   }
 
@@ -218,6 +227,10 @@ export async function createInvoiceInTx(input: CreateInvoiceInTxInput) {
       discountAmount,
       taxAmount,
       totalAmount,
+      itemQuantity: booking.itemQuantity ?? null,
+      pricePerItem: booking.pricePerItem ?? null,
+      calculatedTotal: booking.calculatedTotal ?? null,
+      priceAdjustmentReason: booking.priceAdjustmentReason ?? null,
       amountPaid: new Prisma.Decimal(0),
       balanceDue: totalAmount,
       currencyCode,
@@ -232,6 +245,7 @@ export async function createInvoiceInTx(input: CreateInvoiceInTxInput) {
     issueImmediately &&
     advanceBookingStatus &&
     (booking.status === BookingStatus.APPROVED ||
+      booking.status === BookingStatus.IN_PROGRESS ||
       booking.status === BookingStatus.QUOTATION_ACCEPTED ||
       booking.status === BookingStatus.AWAITING_CONTRACT)
   ) {
@@ -917,15 +931,23 @@ export async function verifyPaymentByAdmin(input: {
 
       if (
         (lockedPayment.invoice.booking.status === BookingStatus.AWAITING_PAYMENT ||
+          lockedPayment.invoice.booking.status === BookingStatus.PARTIALLY_PAID ||
           lockedPayment.invoice.booking.status === BookingStatus.APPROVED ||
+          lockedPayment.invoice.booking.status === BookingStatus.IN_PROGRESS ||
           lockedPayment.invoice.booking.status === BookingStatus.QUOTATION_ACCEPTED) &&
-        amountPaid.gt(0) &&
-        balanceDue.gt(0)
+        amountPaid.gt(0)
       ) {
-        await tx.booking.update({
-          where: { id: lockedPayment.invoice.bookingId },
-          data: { status: BookingStatus.PARTIALLY_PAID },
-        });
+        if (balanceDue.lte(0)) {
+          await tx.booking.update({
+            where: { id: lockedPayment.invoice.bookingId },
+            data: { status: BookingStatus.CONFIRMED },
+          });
+        } else {
+          await tx.booking.update({
+            where: { id: lockedPayment.invoice.bookingId },
+            data: { status: BookingStatus.PARTIALLY_PAID },
+          });
+        }
       }
     }
 

@@ -14,6 +14,8 @@ import {
   adminConfirmBookingSchema,
   adminProposeDateSchema,
   adminRescheduleBookingSchema,
+  adminSetFinalPriceSchema,
+  adminUpdateAgreedPriceSchema,
   adminUpdateBookingStatusSchema,
   listBookingsQuerySchema,
 } from '../validators/booking.validator';
@@ -74,6 +76,18 @@ router.patch(
   '/:id/notes',
   validate({ params: idParamSchema, body: adminBookingNotesSchema }),
   bookingController.updateInternalNotes
+);
+
+router.patch(
+  '/:id/agreed-price',
+  validate({ params: idParamSchema, body: adminUpdateAgreedPriceSchema }),
+  bookingController.updateBookingAgreedPrice
+);
+
+router.post(
+  '/:id/final-price',
+  validate({ params: idParamSchema, body: adminSetFinalPriceSchema }),
+  bookingController.setBookingFinalPrice
 );
 
 router.delete(

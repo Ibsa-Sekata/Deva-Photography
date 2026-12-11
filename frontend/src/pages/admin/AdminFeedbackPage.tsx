@@ -355,8 +355,7 @@ export default function AdminFeedbackPage() {
                       <span className="font-semibold text-studio-navy">
                         {item.booking?.bookingNumber}
                       </span>{' '}
-                      · {item.booking?.service?.name}
-                      {item.booking?.package ? ` (${item.booking.package.name})` : ''} ·
+                      · {item.booking?.service?.name} ·
                       Submitted {new Date(item.createdAt).toLocaleString()}
                     </p>
                   </div>

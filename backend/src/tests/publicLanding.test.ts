@@ -48,28 +48,7 @@ describe('GET /api/public/landing', () => {
         basePrice: 4500,
         durationMinutes: 120,
         isActive: true,
-        packages: {
-          create: [
-            {
-              name: 'Landing Active Package',
-              description: 'Active tier',
-              price: 5500,
-              includedPhotos: 25,
-              durationMinutes: 120,
-              isActive: true,
-            },
-            {
-              name: 'Landing Inactive Package',
-              description: 'Archived tier',
-              price: 9900,
-              includedPhotos: 60,
-              durationMinutes: 240,
-              isActive: false,
-            },
-          ],
-        },
       },
-      include: { packages: true },
     });
     activeServiceId = activeService.id;
 
@@ -83,14 +62,11 @@ describe('GET /api/public/landing', () => {
     });
     inactiveServiceId = inactiveService.id;
 
-    const activePkg = activeService.packages.find((p) => p.isActive)!;
-
     const booking1 = await prisma.booking.create({
       data: {
         bookingNumber: `BK-PUB-1-${Date.now()}`,
         customerId: customerUser.customerProfile!.id,
         serviceId: activeService.id,
-        packageId: activePkg.id,
         requestedDate: new Date('2026-06-15T10:00:00Z'),
         status: BookingStatus.COMPLETED,
       },
@@ -101,7 +77,6 @@ describe('GET /api/public/landing', () => {
         bookingNumber: `BK-PUB-2-${Date.now()}`,
         customerId: customerUser.customerProfile!.id,
         serviceId: activeService.id,
-        packageId: activePkg.id,
         requestedDate: new Date('2026-06-16T10:00:00Z'),
         status: BookingStatus.COMPLETED,
       },
@@ -168,7 +143,7 @@ describe('GET /api/public/landing', () => {
     expect(formatPublicClientName('  ')).toBe('Verified Client');
   });
 
-  it('returns public studio info, active services/packages, visible feedback only, and zero PII', async () => {
+  it('returns public studio info, active services, visible feedback only, and zero PII', async () => {
     const res = await request.get('/api/public/landing');
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
@@ -181,17 +156,17 @@ describe('GET /api/public/landing', () => {
     expect(payload.bankAccounts).toBeUndefined();
     expect(payload.galleries).toBeUndefined();
     expect(payload.photoAssets).toBeUndefined();
+    expect(payload.metrics.activePackagesCount).toBeUndefined();
 
     const services = payload.services as Array<{
       id: string;
-      packages: Array<{ name: string; isActive: boolean }>;
+      packages?: unknown;
     }>;
     expect(services.some((s) => s.id === activeServiceId!.toString())).toBe(true);
     expect(services.some((s) => s.id === inactiveServiceId!.toString())).toBe(false);
 
     const activeSvc = services.find((s) => s.id === activeServiceId!.toString())!;
-    expect(activeSvc.packages.some((p) => p.name === 'Landing Active Package')).toBe(true);
-    expect(activeSvc.packages.some((p) => p.name === 'Landing Inactive Package')).toBe(false);
+    expect(activeSvc.packages).toBeUndefined();
 
     const testimonials = payload.testimonials as Array<{
       comment: string;

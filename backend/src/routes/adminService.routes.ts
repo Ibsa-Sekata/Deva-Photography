@@ -7,12 +7,10 @@ import {
 } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 import * as serviceController from '../controllers/service.controller';
-import { idParamSchema, serviceIdParamSchema } from '../validators/common.validator';
+import { idParamSchema } from '../validators/common.validator';
 import {
-  createPackageSchema,
   createServiceSchema,
   listServicesQuerySchema,
-  updatePackageSchema,
   updateServiceSchema,
 } from '../validators/service.validator';
 
@@ -36,12 +34,6 @@ router.get(
   '/services/:id/delete-summary',
   validate({ params: idParamSchema }),
   serviceController.getServiceDeleteSummary
-);
-
-router.get(
-  '/packages/:id/delete-summary',
-  validate({ params: idParamSchema }),
-  serviceController.getPackageDeleteSummary
 );
 
 router.post(
@@ -68,40 +60,10 @@ router.patch(
   serviceController.reactivateService
 );
 
-router.post(
-  '/services/:serviceId/packages',
-  validate({ params: serviceIdParamSchema, body: createPackageSchema }),
-  serviceController.createPackage
-);
-
-router.patch(
-  '/packages/:id',
-  validate({ params: idParamSchema, body: updatePackageSchema }),
-  serviceController.updatePackage
-);
-
-router.patch(
-  '/packages/:id/deactivate',
-  validate({ params: idParamSchema }),
-  serviceController.deactivatePackage
-);
-
-router.patch(
-  '/packages/:id/reactivate',
-  validate({ params: idParamSchema }),
-  serviceController.reactivatePackage
-);
-
 router.delete(
   '/services/:id',
   validate({ params: idParamSchema }),
   serviceController.deleteService
-);
-
-router.delete(
-  '/packages/:id',
-  validate({ params: idParamSchema }),
-  serviceController.deletePackage
 );
 
 export default router;
